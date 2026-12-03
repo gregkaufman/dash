@@ -419,7 +419,7 @@ nav.tabs,.tabs{padding-left:max(2vw,6px,env(safe-area-inset-left));padding-right
  #v-drive.on{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-areas:none;grid-auto-rows:min-content;gap:8px 16px;align-content:start}
  #v-drive>*{grid-area:auto;grid-column:2}
  #v-drive::before{display:none!important}
- #v-drive>.dview{grid-column:1;grid-row:1/span 12;height:calc(100dvh - 82px - var(--safe) - env(safe-area-inset-top,0px));min-height:240px}
+ #v-drive>.dview{grid-column:1;grid-row:1/span 12;height:calc(100dvh - var(--tabsh,80px) - 16px - env(safe-area-inset-top,0px));min-height:240px}
  body.testing #v-drive>.dview{height:calc(100dvh - 128px - var(--safe))}
  .dtop>*{height:52px;min-height:52px}
  .dnext .dname{font-size:clamp(22px,3.4vw,30px)}
@@ -444,7 +444,8 @@ nav.tabs,.tabs{padding-left:max(2vw,6px,env(safe-area-inset-left));padding-right
 .dprog .row{margin-top:10px}
 .dact{margin-top:8px}
 @media (orientation:landscape) and (min-width:600px) and (max-height:600px){
- #v-drive.on{gap:9px 18px}
+ #v-drive.on{gap:0 18px}
+ #v-drive>:not(.dview):not(.dtop){margin-top:9px}
  .dtop>*{height:48px;min-height:48px}
  .dsvc{font-size:16px;padding:0}
  .dcharge{font-size:17px!important;padding:0}
@@ -730,8 +731,6 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
 <script>
 {
 const $=id=>document.getElementById(id);
-/* One-time copy of settings saved by TRT26 (trt26-* keys) to Dash (dash-* keys). Same origin as the frozen /trt26/ app, so the old keys stay. */
-try{if(!localStorage.getItem('dash-migrated')){for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('trt26-')){const n='dash-'+k.slice(6);if(localStorage.getItem(n)===null)localStorage.setItem(n,localStorage.getItem(k))}}localStorage.setItem('dash-migrated','1')}}catch(_){}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const T=(h,m)=>new Date(`2026-11-22T${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:00-08:00`).getTime();
 const fmt=ms=>{const d=new Date(ms);let h=((d.getUTCHours()+16)%24),m=d.getUTCMinutes();const ap=h>=12?'PM':'AM';h=h%12||12;return `${h}:${String(m).padStart(2,'0')} ${ap}`};
@@ -1403,6 +1402,7 @@ $('dview').addEventListener('click',e=>{if(e.target.closest('.dalert,.droute'))r
  const ovNow=$('dview').classList.contains('ov');if(v.state==='before')D.ovUser=!ovNow;else{D.ovUser=null;D.ovUntil=ovNow?0:Date.now()+2e4}dtick()});
 function setTabH(){const n=document.querySelector('nav.tabs');if(n)document.documentElement.style.setProperty('--tabsh',n.offsetHeight+'px')}
 setTabH();addEventListener('resize',()=>{setTabH();if(D.view)drawRoad(D.view)});
+try{const n=document.querySelector('nav.tabs');if(n&&window.ResizeObserver)new ResizeObserver(setTabH).observe(n)}catch(_){}
 
 function fitName(){const el=$('dname');if(!el)return;el.style.fontSize='';const base=parseFloat(getComputedStyle(el).fontSize);let f=base;
  while(el.scrollWidth>el.clientWidth+1&&f>base*0.62){f-=1;el.style.fontSize=f+'px'}}
@@ -1474,7 +1474,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad};
-const APPV='v7.29 · Renamed to Dash';
+const APPV='v7.30 · Landscape Drive fits the screen';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
