@@ -1612,40 +1612,62 @@ const SV='http://www.w3.org/2000/svg';
 /* ---------- terrain under the road view (optional, a trip that ships map files) ----------
    Real elevation (Mapterhorn) and OpenStreetMap water, roads and rail (OpenFreeMap), packed per trip as PMTiles and read from
    the phone, so it works with no signal. MapLibre draws only this background; the route, labels and markers stay Dash's own. */
-const TM={want:!!TRIP_.map&&LS.get('dash-map','classic')==='terrain',map:null,ready:false,failed:false,day:null};
-const tmSay=m=>{TM.msg=m;const e=$('tmstat');if(e)e.textContent=m};
-const tmLoad=src=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=rej;document.head.appendChild(e)});
+const TM={want:!!TRIP_.map&&LS.get('dash-map','classic')==='terrain',map:null,ready:false,failed:false,day:null,stage:'',tries:0};
+const tmSay=(m,stage)=>{TM.msg=m;if(stage!=null)TM.stage=stage;const e=$('tmstat');if(e)e.textContent=m;if(stage!=null){const t=$('dvtag');if(t&&TM.want&&!TM.ready)t.textContent=t.textContent.replace(/ · (terrain: .*|no terrain)$/,'')+tmTag()}};
+const tmLoad=src=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=()=>rej(new Error('couldn’t load '+src.split('?')[0]));document.head.appendChild(e)});
+const tmWait=(p,ms,what)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(what+' took too long')),ms))]);
+/* A whole map file, read into memory. First the normal address (the service worker's saved copy when there is one); if that
+   fails or stalls, a fresh copy from the network under a one-off address. In memory, reading tiles can't stall on storage. */
+async function tmFile(f,q){let last;
+ for(const url of [f+q,f+(q?q+'&':'?')+'fresh='+Date.now()]){
+  try{const res=await tmWait(fetch(url),40000,'getting '+f);if(!res.ok)throw new Error(f+' answered '+res.status);
+   const buf=await tmWait(res.arrayBuffer(),40000,'reading '+f);if(buf.byteLength<1e5)throw new Error(f+' is incomplete');return buf}
+  catch(e){last=e;tmSay('Terrain: '+e.message+'. Trying a fresh copy…','getting files')}}
+ throw last}
 function tmStyle(){const day=D.theme==='day';TM.day=day;
- const c=day?{bg:'#ffffff',wood:'#dfeada',sh:'#5d6672',hi:'#ffffff',ac:'#8d96a1',water:'#a9cdea',rd:'#c6cad0',mw:'#a4abb4',rail:'#cbbfb0',ex:.6}
-            :{bg:'#141416',wood:'#16211a',sh:'#000000',hi:'#8f9aa8',ac:'#050607',water:'#12304a',rd:'#30353d',mw:'#474f5a',rail:'#4a4037',ex:.78};
- const tr=cls=>['in',['get','class'],['literal',cls]];
- return{version:8,sources:{v:{type:'vector',tiles:['pmtiles://v/{z}/{x}/{y}'],minzoom:4,maxzoom:10},t:{type:'raster-dem',tiles:['pmtiles://t/{z}/{x}/{y}'],encoding:'terrarium',tileSize:256,minzoom:4,maxzoom:10}},
+ /* relief is shadows only, no lit sides (Greg, Dec 3: the bright ridges read as streaks). The whole-route view uses coarser elevation, so only the big ranges show. */
+ const c=day?{bg:'#ffffff',wood:'#dfeada',sh:'#5d6672',ac:'#8d96a1',water:'#a9cdea',rd:'#c6cad0',mw:'#a4abb4',rail:'#cbbfb0',ex:.6}
+            :{bg:'#202227',wood:'#1e2a22',sh:'#000000',ac:'#000000',water:'#12304a',rd:'#343a43',mw:'#4b535f',rail:'#4a4037',ex:.85};
+ const tr=cls=>['in',['get','class'],['literal',cls]],dem=size=>({type:'raster-dem',tiles:['pmtiles://t/{z}/{x}/{y}'],encoding:'terrarium',tileSize:size,minzoom:4,maxzoom:10});
+ const hill=(id,src,extra)=>({id,type:'hillshade',source:src,...extra,paint:{'hillshade-exaggeration':c.ex,'hillshade-shadow-color':c.sh,'hillshade-highlight-color':'rgba(0,0,0,0)','hillshade-accent-color':c.ac,'hillshade-illumination-direction':315,'hillshade-illumination-anchor':'map'}});
+ return{version:8,sources:{v:{type:'vector',tiles:['pmtiles://v/{z}/{x}/{y}'],minzoom:4,maxzoom:10},t:dem(256),tw:dem(1024)},
   layers:[{id:'bg',type:'background',paint:{'background-color':c.bg}},
    {id:'wood',type:'fill',source:'v','source-layer':'landcover',paint:{'fill-color':c.wood,'fill-opacity':.8}},
-   {id:'hill',type:'hillshade',source:'t',paint:{'hillshade-exaggeration':c.ex,'hillshade-shadow-color':c.sh,'hillshade-highlight-color':c.hi,'hillshade-accent-color':c.ac,'hillshade-illumination-direction':315,'hillshade-illumination-anchor':'map'}},
+   hill('hillwide','tw',{maxzoom:7.5}),hill('hill','t',{minzoom:7.5}),
    {id:'water',type:'fill',source:'v','source-layer':'water',paint:{'fill-color':c.water}},
    {id:'rail',type:'line',source:'v','source-layer':'transportation',filter:tr(['rail']),paint:{'line-color':c.rail,'line-width':1.2,'line-dasharray':[4,3]}},
    {id:'rd',type:'line',source:'v','source-layer':'transportation',filter:tr(['trunk','primary','secondary']),minzoom:7.5,paint:{'line-color':c.rd,'line-width':1.3}},
    {id:'mw',type:'line',source:'v','source-layer':'transportation',filter:tr(['motorway']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.mw,'line-width':2.4}}]}}
-async function tmStart(){if(TM.started)return;TM.started=true;tmSay('Terrain: loading the map (14 MB the first time)…');
+/* make the map, and don't trust a single event to say it worked: watch for the first drawn frame, nudge it, and rebuild it once if it stays blank */
+function tmMake(){const box=$('dview');let el=$('dmap');if(el)el.remove();el=document.createElement('div');el.id='dmap';el.className='dmap';box.insertBefore(el,box.firstChild);
+ const p0=DR_().pts[0],t0=Date.now();TM.tries++;let done=false,nudged=false;
+ const map=TM.map=new maplibregl.Map({container:el,style:tmStyle(),interactive:false,attributionControl:false,fadeDuration:0,center:[p0[1],p0[0]],zoom:8,pixelRatio:Math.min(window.devicePixelRatio||1,2),maxPitch:0});
+ map.on('error',e=>{TM.lastErr=String(e&&e.error&&e.error.message||'').slice(0,80);console.warn('terrain map:',TM.lastErr)});
+ const ok=()=>{if(done||TM.map!==map)return;done=true;TM.ready=true;TM.w=TM.h=null;box.classList.add('tm');tmSay('Terrain is on.','');try{dtick()}catch(_){}};
+ map.once('load',ok);
+ const iv=setInterval(()=>{if(done||TM.map!==map){clearInterval(iv);return}
+  let drawn=false;try{drawn=map.isStyleLoaded()&&map.loaded()}catch(_){}
+  if(drawn){clearInterval(iv);ok();return}
+  const age=Date.now()-t0;
+  if(age>8000&&!nudged){nudged=true;try{map.resize();map.triggerRepaint()}catch(_){}}
+  if(age>20000){clearInterval(iv);try{map.remove()}catch(_){}
+   if(TM.tries<2){tmSay('Terrain: the map didn’t draw. Trying once more…','drawing');tmMake()}
+   else{TM.failed=true;TM.map=null;const d=$('dmap');if(d)d.remove();tmSay('Terrain couldn’t draw the map'+(TM.lastErr?' ('+TM.lastErr+')':'')+'. Showing Classic.','')}}},500)}
+async function tmStart(){if(TM.started)return;TM.started=true;tmSay('Terrain: getting the map program…','getting files');
  try{const V=window.DASH_MAPV||{},q=k=>V[k]?'?v='+V[k]:'';
-  await tmLoad('maplibre-gl.js'+q('maplibre-gl.js'));await tmLoad('pmtiles.js'+q('pmtiles.js'));
+  await tmWait(tmLoad('maplibre-gl.js'+q('maplibre-gl.js')),40000,'getting the map program');await tmWait(tmLoad('pmtiles.js'+q('pmtiles.js')),40000,'getting the map reader');
   const proto=new pmtiles.Protocol();
-  for(const k of ['v','t']){const f=`map-${TRIP_.map}-${k}.pmtiles`,res=await fetch(f+q(f));if(!res.ok)throw new Error('map file '+res.status);
-   proto.add(new pmtiles.PMTiles(new pmtiles.FileSource(new File([await res.blob()],k))))}
+  for(const k of ['v','t']){const f=`map-${TRIP_.map}-${k}.pmtiles`;tmSay('Terrain: getting the map files (14 MB the first time)…','getting files');const buf=await tmFile(f,q(f));
+   proto.add(new pmtiles.PMTiles({getKey:()=>k,getBytes:async(o,l)=>({data:buf.slice(o,o+l)})}))}
   maplibregl.addProtocol('pmtiles',proto.tile);
-  const box=$('dview'),el=document.createElement('div');el.id='dmap';el.className='dmap';box.insertBefore(el,box.firstChild);
   /* the map can only start while the Drive screen is showing: a hidden screen has no size, and a map made at no size never draws.
      (Turning Terrain on happens on the Trip tab, so this is the usual case.) */
-  while(!(el.clientWidth>50&&el.clientHeight>50)){tmSay('Terrain: map files are ready. It starts when the Drive screen opens.');await new Promise(r=>setTimeout(r,300))}
-  tmSay('Terrain: drawing the map…');
-  const p0=DR_().pts[0];
-  TM.map=new maplibregl.Map({container:el,style:tmStyle(),interactive:false,attributionControl:false,fadeDuration:0,center:[p0[1],p0[0]],zoom:8,pixelRatio:Math.min(window.devicePixelRatio||1,2),maxPitch:0});
-  TM.map.on('error',e=>console.warn('terrain map:',e&&e.error&&e.error.message));
-  TM.map.once('load',()=>{TM.ready=true;box.classList.add('tm');tmSay('Terrain is on.');try{dtick()}catch(_){}});
-  setTimeout(()=>{if(!TM.ready&&!TM.failed)tmSay('Terrain: the map files are loaded but the map hasn’t drawn yet.')},20000);
- }catch(e){TM.failed=true;tmSay('Terrain couldn’t load ('+String(e&&e.message||e).slice(0,80)+'). Showing Classic.');console.warn('terrain map unavailable, using the classic view:',e&&e.message)}}
-const tmTag=()=>TM.want&&!TM.ready?(TM.failed?' · no terrain':' · loading terrain…'):'';
+  const box=$('dview');
+  while(!(box.clientWidth>50&&box.clientHeight>50)){tmSay('Terrain: map files are ready. It starts when the Drive screen opens.','waiting');await new Promise(r=>setTimeout(r,300))}
+  tmSay('Terrain: drawing the map…','drawing');tmMake();
+ }catch(e){TM.failed=true;tmSay('Terrain couldn’t load ('+String(e&&e.message||e).slice(0,90)+'). Showing Classic.','');console.warn('terrain map unavailable, using the classic view:',e&&e.message)}}
+const tmTag=()=>TM.want&&!TM.ready?(TM.failed?' · no terrain':' · terrain: '+(TM.stage||'starting')+'…'):'';
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&TM.map)try{TM.map.resize();TM.map.triggerRepaint()}catch(_){}});
 /* put the map camera exactly under the road view's own projection: this point at this pixel, this many pixels per degree of longitude */
 function tmCam(lat,lon,pxPerLon,bearing,top){if(!TM.ready)return;const el=$('dmap'),w=el.clientWidth,h=el.clientHeight;
  if(TM.w!==w||TM.h!==h){TM.w=w;TM.h=h;TM.map.resize()}
@@ -1839,7 +1861,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
-const APPV='v7.33 · terrain starts from any tab';
+const APPV='v7.34 · terrain loads sturdier, softer relief';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
