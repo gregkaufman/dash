@@ -1828,7 +1828,8 @@ function openSheet(o){$('dsheet').hidden=!o;if(o){syncSheet();if(typeof showVer=
 $('dset').addEventListener('click',()=>openSheet(true));$('dsetx').addEventListener('click',()=>openSheet(false));
 $('dsheet').addEventListener('click',e=>{if(e.target.id==='dsheet')openSheet(false)});
 document.querySelectorAll('#dsheet [data-th]').forEach(b=>b.addEventListener('click',()=>{D.theme=b.dataset.th;LS.set('dash-theme',D.theme);applyTheme();syncSheet()}));
-document.querySelectorAll('#dsheet [data-vm]').forEach(b=>b.addEventListener('click',()=>{if(D.vmode!==b.dataset.vm)setVmode(b.dataset.vm,true)}));
+/* Choosing Music or Podcast plays the chime, also when it is already chosen, so there is a way to check that sound works. Off is silent. (Greg, Dec 4) */
+document.querySelectorAll('#dsheet [data-vm]').forEach(b=>b.addEventListener('click',()=>{const m=b.dataset.vm;if(D.vmode!==m)setVmode(m,true);if(m!=='off')play(['chime'])}));
 /* ================= TEST MODE ================= */
 /* hold the GPS chip for 3 seconds. Fakes a drive along the route; the kickoff and close-out stay muted. */
 const SIM0=sched[K0][1]-12e4;   /* test drives start two minutes before departure */
@@ -1887,7 +1888,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
-const APPV='v7.36 · terrain cold-start checks';
+const APPV='v7.37 · chime when you pick Music or Podcast';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
