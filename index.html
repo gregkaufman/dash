@@ -1613,6 +1613,7 @@ const SV='http://www.w3.org/2000/svg';
    Real elevation (Mapterhorn) and OpenStreetMap water, roads and rail (OpenFreeMap), packed per trip as PMTiles and read from
    the phone, so it works with no signal. MapLibre draws only this background; the route, labels and markers stay Dash's own. */
 const TM={want:!!TRIP_.map&&LS.get('dash-map','classic')==='terrain',map:null,ready:false,failed:false,day:null};
+const tmSay=m=>{TM.msg=m;const e=$('tmstat');if(e)e.textContent=m};
 const tmLoad=src=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=rej;document.head.appendChild(e)});
 function tmStyle(){const day=D.theme==='day';TM.day=day;
  const c=day?{bg:'#ffffff',wood:'#dfeada',sh:'#5d6672',hi:'#ffffff',ac:'#8d96a1',water:'#a9cdea',rd:'#c6cad0',mw:'#a4abb4',rail:'#cbbfb0',ex:.6}
@@ -1626,7 +1627,7 @@ function tmStyle(){const day=D.theme==='day';TM.day=day;
    {id:'rail',type:'line',source:'v','source-layer':'transportation',filter:tr(['rail']),paint:{'line-color':c.rail,'line-width':1.2,'line-dasharray':[4,3]}},
    {id:'rd',type:'line',source:'v','source-layer':'transportation',filter:tr(['trunk','primary','secondary']),minzoom:7.5,paint:{'line-color':c.rd,'line-width':1.3}},
    {id:'mw',type:'line',source:'v','source-layer':'transportation',filter:tr(['motorway']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.mw,'line-width':2.4}}]}}
-async function tmStart(){if(TM.started)return;TM.started=true;
+async function tmStart(){if(TM.started)return;TM.started=true;tmSay('Terrain: loading the map (14 MB the first time)…');
  try{const V=window.DASH_MAPV||{},q=k=>V[k]?'?v='+V[k]:'';
   await tmLoad('maplibre-gl.js'+q('maplibre-gl.js'));await tmLoad('pmtiles.js'+q('pmtiles.js'));
   const proto=new pmtiles.Protocol();
@@ -1634,11 +1635,17 @@ async function tmStart(){if(TM.started)return;TM.started=true;
    proto.add(new pmtiles.PMTiles(new pmtiles.FileSource(new File([await res.blob()],k))))}
   maplibregl.addProtocol('pmtiles',proto.tile);
   const box=$('dview'),el=document.createElement('div');el.id='dmap';el.className='dmap';box.insertBefore(el,box.firstChild);
+  /* the map can only start while the Drive screen is showing: a hidden screen has no size, and a map made at no size never draws.
+     (Turning Terrain on happens on the Trip tab, so this is the usual case.) */
+  while(!(el.clientWidth>50&&el.clientHeight>50)){tmSay('Terrain: map files are ready. It starts when the Drive screen opens.');await new Promise(r=>setTimeout(r,300))}
+  tmSay('Terrain: drawing the map…');
   const p0=DR_().pts[0];
   TM.map=new maplibregl.Map({container:el,style:tmStyle(),interactive:false,attributionControl:false,fadeDuration:0,center:[p0[1],p0[0]],zoom:8,pixelRatio:Math.min(window.devicePixelRatio||1,2),maxPitch:0});
   TM.map.on('error',e=>console.warn('terrain map:',e&&e.error&&e.error.message));
-  TM.map.once('load',()=>{TM.ready=true;box.classList.add('tm');try{dtick()}catch(_){}});
- }catch(e){TM.failed=true;console.warn('terrain map unavailable, using the classic view:',e&&e.message)}}
+  TM.map.once('load',()=>{TM.ready=true;box.classList.add('tm');tmSay('Terrain is on.');try{dtick()}catch(_){}});
+  setTimeout(()=>{if(!TM.ready&&!TM.failed)tmSay('Terrain: the map files are loaded but the map hasn’t drawn yet.')},20000);
+ }catch(e){TM.failed=true;tmSay('Terrain couldn’t load ('+String(e&&e.message||e).slice(0,80)+'). Showing Classic.');console.warn('terrain map unavailable, using the classic view:',e&&e.message)}}
+const tmTag=()=>TM.want&&!TM.ready?(TM.failed?' · no terrain':' · loading terrain…'):'';
 /* put the map camera exactly under the road view's own projection: this point at this pixel, this many pixels per degree of longitude */
 function tmCam(lat,lon,pxPerLon,bearing,top){if(!TM.ready)return;const el=$('dmap'),w=el.clientWidth,h=el.clientHeight;
  if(TM.w!==w||TM.h!==h){TM.w=w;TM.h=h;TM.map.resize()}
@@ -1673,7 +1680,7 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
   const snowZ=wx.map(w=>{const q=X(pointAlongR(d,w.a));return`<circle class="rv-snowz" cx="${q[0]}" cy="${q[1]}" r="15"/>`}).join('');
   {const q=X(pointAlongR(d,0));s+=`<text class="rv-lab b" x="${q[0]+14}" y="${q[1]+6}">${esc(TXT.origin)}</text>`}
   if(V.state!=='before'){const q=X(pointAlongR(d,aD));s+=`<circle class="rv-me" cx="${q[0]}" cy="${q[1]}" r="9"/>`}
-  s=s.replace('SNOWZ',snowZ);$('dvtag').textContent=(V.state==='before'?'Whole route':'Whole route · tap to go back')+(wx.length?' · ❄ snow':'');
+  s=s.replace('SNOWZ',snowZ);$('dvtag').textContent=(V.state==='before'?'Whole route':'Whole route · tap to go back')+(wx.length?' · ❄ snow':'')+tmTag();
  }else{/* heading up */
   const tgt=(()=>{const c=d.cues.find(c=>c.a>aD+0.15);const e=c?c.a-aD:99;return e<12?Math.max(5,Math.min(30,e*1.7+1.5)):30})();
   D.vr+=(tgt-D.vr)*(Math.abs(tgt-D.vr)>12?1:0.35);const range=D.vr;
@@ -1743,7 +1750,7 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
   if(im>3&&ev[im]-ev[0]>400)s+=`<circle class="rv-elpk" cx="${ex(im)}" cy="${ey(ev[im])}" r="3.5"/><text class="rv-elt pk" x="${Math.min(W-12,ex(im))}" y="${Math.max(y1+6,ey(ev[im])-7)}" text-anchor="${ex(im)>W-70?'end':'middle'}">${ft(ev[im]).toLocaleString()} ft</text>`;
   s+=`<text class="rv-elt" x="${W-12}" y="${y0-4}" text-anchor="end">${Math.round(range)} mi</text>`;}
   s+=`<g class="rv-car" transform="translate(${cx},${cy})"><path d="M0-16 12 13 0 6-12 13z"/></g>`;
-  $('dvtag').textContent=V.state==='at'?'Stopped':`${Math.round(range)} mi ahead`}
+  $('dvtag').textContent=(V.state==='at'?'Stopped':`${Math.round(range)} mi ahead`)+tmTag()}
  svg.innerHTML=s;
  /* next services */
  {const el=$('dsvc');const nx=V.state==='before'||ov?null:d.svc.find(t=>t.a>aD-0.3);if(nx){const mi=Math.max(0,(nx.a-aD)*r.scale);el.hidden=false;el.textContent=`🍴 Food & restrooms · ${nx.n} · ${mi<1?'here':Math.round(mi)+' mi'}`}else el.hidden=true}
@@ -1832,7 +1839,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
-const APPV='v7.32 · Las Vegas trip';
+const APPV='v7.33 · terrain starts from any tab';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
@@ -1852,6 +1859,7 @@ drawSpots();
  const mp=LS.get('dash-map','classic')==='terrain'?'terrain':'classic';
  if(TRIP_.map)h+=seg('Road view',`<button data-map="classic" ${on(mp==='classic')}>Classic</button><button data-map="terrain" ${on(mp==='terrain')}>Terrain</button>`);
  h+=`<p class="fine">Showing ${esc(TRIP_.name)}, ${esc(TRIP_.when)}${TRIP_.legs.length>1?' · '+esc(TRIP.label):''}. Auto picks by date.${TRIP_.map?' Terrain adds real mountains, water and roads under the road view (14 MB, saved on the phone the first time). Map data © OpenStreetMap contributors, OpenFreeMap, Mapterhorn.':''}</p>`;
+ if(TRIP_.map&&mp==='terrain')h+=`<p class="fine" id="tmstat" role="status">${esc(TM.msg||'Terrain: starting…')}</p>`;
  el.innerHTML=h;
  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.trip)localStorage.setItem('dash-trip',JSON.stringify(b.dataset.trip));if(b.dataset.leg)localStorage.setItem('dash-leg-'+TRIP_.id,JSON.stringify(b.dataset.leg));if(b.dataset.map)localStorage.setItem('dash-map',JSON.stringify(b.dataset.map))}catch(_){}location.reload()});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||(D.sim&&D.sim.on))return;const n=ACTIVE.pick();if(n.trip!==TRIP_||n.leg!==TRIP)location.reload()})}
