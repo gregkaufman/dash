@@ -1810,8 +1810,8 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
   s+=`<g class="rv-car" transform="translate(${cx},${cy})"><path d="M0-16 12 13 0 6-12 13z"/></g>`;
   $('dvtag').textContent=(V.state==='at'?'Stopped':`${Math.round(range)} mi ahead`)+tmTag()}
  svg.innerHTML=s;
- /* next services */
- {const el=$('dsvc');const nx=V.state==='before'||ov?null:d.svc.find(t=>t.a>aD-0.3);if(nx){const mi=Math.max(0,(nx.a-aD)*r.scale);el.hidden=false;el.textContent=`🍴 Food & restrooms · ${nx.n} · ${mi<1?'here':Math.round(mi)+' mi'}`}else el.hidden=true}
+ /* No "Food & restrooms" row any more, on any trip (Greg, Dec 4): it made the road view change height when tapping for the whole route,
+    and the charge-option row already names the same places. Towns with food keep their fork mark on the road view. */
  /* whole-trip strip */
  {const st=$('dstrip');const w=st.clientWidth||300;st.setAttribute('viewBox',`0 0 ${w} 30`);const x=a=>10+(w-20)*Math.max(0,Math.min(1,a/r.endAlong));let t='';
   t+=`<line class="ts-bg" x1="10" x2="${w-10}" y1="15" y2="15"/><line class="ts-done" x1="10" x2="${x(V.a)}" y1="15" y2="15"/>`;
@@ -1898,7 +1898,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
-const APPV='v7.38 · Terrain+';
+const APPV='v7.39 · no food row';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
