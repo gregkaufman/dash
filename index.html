@@ -1001,7 +1001,7 @@ return {id:'vegas',name:'Las Vegas',when:'Dec 4–6',voice:'vegas',map:'vegas',l
  WXPTS:[["cajon",34.349,-117.448],["barstow",34.8864,-117.0198],["baker",35.2625,-116.0808],["mtnpass",35.47,-115.544],["vegas",36.1024,-115.2009]],WXNAME:{"cajon":"Cajon Pass","barstow":"Barstow","baker":"Baker","mtnpass":"Mountain Pass","vegas":"Las Vegas"},WXWATCH:['cajon','mtnpass'],
  OPTIONS:[{"k":"barstow","n":"Barstow","pos":[34.8491,-117.0855],"chargers":[[34.8491,-117.0855],[34.8864,-117.0198],[34.8937,-117.0025]],"card":"Outlets: 70 stalls, food, restrooms · Main St: 120 stalls","say":"o_barstow_o"},{"k":"yermo","n":"Yermo","pos":[34.907,-116.8346],"chargers":[[34.907,-116.8346],[34.9195,-116.7692]],"card":"EddieWorld: 22 stalls, restrooms, candy · Sunrise Canyon: 40 stalls","say":"o_yermo_o"},{"k":"baker","n":"Baker","pos":[35.2625,-116.0808],"chargers":[[35.2625,-116.0808]],"card":"96 stalls · food · by the giant thermometer","say":"o_baker_o"},{"k":"primm","n":"Primm","pos":[35.6107,-115.388],"chargers":[[35.6107,-115.388]],"card":"42 stalls · at the state line"},{"k":"jean","n":"Jean","pos":[35.7806,-115.3325],"chargers":[[35.7806,-115.3325]],"card":"64 stalls at Terrible’s"}],OPTPAD:35*6e4,
  GAMES:[],
- KICK:{minMi:0.4,maxOff:0.3,minMph:40},CLIP:{kick:()=>'k_out',close:()=>'x_out'},OFFFROM:62,OFFTO:0,
+ KICK:{minMi:0.4,maxOff:0.3,minMph:40},CLIP:{kick:()=>'k_out',close:()=>'x_out'},OFFFROM:62,OFFTO:0,OFFQUIET:2,
  OVSKIP:['yermo','primm','jean'],NAVDEST:true,
  RV2:true,CUEWITHIN:15,BORDER,STATES:[[35.7509,-115.492,"Nevada"],[35.6845,-115.5712,"California"]],OVBOT:52,
  stops:[{"k":"la","t":"12:00","ap":"PM","name":"Leave West LA","note":"East on the 10. Dash says hello once we are on the freeway."},{"k":"cajon","t":"~1:35","ap":"PM","name":"Cajon Pass","note":"Freight trains, the San Andreas Fault and the climb to the high desert.","mi":83},{"k":"barstow","t":"~2:30","ap":"PM","name":"Barstow or Yermo","note":"Barstow Outlets (70 stalls, food), Barstow Main St (120 stalls) or EddieWorld in Yermo (22 stalls, candy).","g":["Charge option"],"mi":130},{"k":"baker","t":"~4:10","ap":"PM","name":"Baker","note":"96 stalls, food and the world’s tallest thermometer.","g":["Charge option"],"mi":192},{"k":"mtnpass","t":"~4:55","ap":"PM","name":"Mountain Pass · 4,730′","note":"Highest point of the trip. Sunset is about 4:30, so this is at dusk.","dark":1,"mi":226},{"k":"line","t":"~5:10","ap":"PM","name":"Nevada state line","note":"Primm. Chargers here and at Jean if we need them.","dark":1,"mi":242},{"k":"orleans","t":"~6:05","ap":"PM","name":"The Orleans","note":"The arrival time allows for one 35-minute charge stop.","dark":1}],
@@ -1068,7 +1068,7 @@ footer:`<b>Have a great weekend!</b>`}},
  WXPTS:[["vegas",36.1024,-115.2009],["mtnpass",35.47,-115.544],["baker",35.2625,-116.0808],["barstow",34.8864,-117.0198],["cajon",34.349,-117.448],["la",34.0312,-118.427]],WXNAME:{"vegas":"Las Vegas","mtnpass":"Mountain Pass","baker":"Baker","barstow":"Barstow","cajon":"Cajon Pass","la":"West LA"},WXWATCH:['cajon','mtnpass'],
  OPTIONS:[{"k":"jean","n":"Jean","pos":[35.7806,-115.3325],"chargers":[[35.7806,-115.3325]],"card":"64 stalls at Terrible’s","say":"o_jean_b"},{"k":"primm","n":"Primm","pos":[35.6107,-115.388],"chargers":[[35.6107,-115.388]],"card":"42 stalls · at the state line","say":"o_primm_b"},{"k":"baker","n":"Baker","pos":[35.2625,-116.0808],"chargers":[[35.2625,-116.0808]],"card":"96 stalls · food · by the giant thermometer","say":"o_baker_b"},{"k":"yermo","n":"Yermo","pos":[34.9195,-116.7692],"chargers":[[34.907,-116.8346],[34.9195,-116.7692]],"card":"EddieWorld: 22 stalls, restrooms, candy · Sunrise Canyon: 40 stalls","say":"o_yermo_b"},{"k":"barstow","n":"Barstow","pos":[34.8937,-117.0025],"chargers":[[34.8491,-117.0855],[34.8864,-117.0198],[34.8937,-117.0025]],"card":"Outlets: 70 stalls, food, restrooms · Main St: 120 stalls","say":"o_barstow_b"}],OPTPAD:35*6e4,
  GAMES:[],
- KICK:{minMi:1.25,maxOff:0.3,minMph:40},CLIP:{kick:()=>'k_back',close:()=>'x_back'},OFFFROM:0,OFFTO:210,
+ KICK:{minMi:1.25,maxOff:0.3,minMph:40},CLIP:{kick:()=>'k_back',close:()=>'x_back'},OFFFROM:0,OFFTO:210,OFFQUIET:2,
  OVSKIP:['yermo','primm','jean'],NAVDEST:true,
  RV2:true,CUEWITHIN:15,BORDER,STATES:[[35.7512,-115.4923,"Nevada"],[35.6847,-115.5715,"California"]],OVBOT:52,
  stops:[{"k":"orleans","t":"Start","ap":"","name":"Leave The Orleans","note":"South on the 15 toward Los Angeles."},{"k":"line","t":"+0:40","ap":"","name":"California state line","note":"Jean and Primm are early top-up options. The farm inspection station is 7 miles past the line.","g":["Charge option"],"mi":39},{"k":"mtnpass","t":"+0:55","ap":"","name":"Mountain Pass · 4,730′","note":"Highest point of the trip.","mi":54},{"k":"baker","t":"+1:35","ap":"","name":"Baker","note":"96 stalls, food and the world’s tallest thermometer.","g":["Charge option"],"mi":89},{"k":"barstow","t":"+2:40","ap":"","name":"Yermo or Barstow","note":"EddieWorld in Yermo, then Barstow Main St and the Barstow Outlets. A good lunch stop.","g":["Charge option"],"mi":151},{"k":"cajon","t":"+4:15","ap":"","name":"Cajon Pass","note":"Down more than 2,000 ft toward Los Angeles.","mi":197},{"k":"la","t":"+5:20","ap":"","name":"West LA","note":"The arrival time allows for one 35-minute charge stop."}],
@@ -1473,7 +1473,11 @@ function dtick(){
    /* "before" covers the first 12 miles of the route until the car has departed. Farther along, a first look at the app shows the driving view, as it always has. */
    if(now<r.sched[K0][1]-4*36e5||(!D.departed&&a*r.scale<12))state='before'}}
  else{const p=planAlong(r,now-D.offset);a=p.a;state=p.state;atKey=p.at||null}
- if(D.prevA!=null&&a>D.prevA&&a-D.prevA<40)r.miles_.forEach(m=>{if(m.a!=null&&D.prevA<m.a&&a>=m.a&&!D.mile[D.route+m.k]){D.mile[D.route+m.k]=now;if(!sim)LS.set('dash-mile',D.mile)}});
+ /* OFFQUIET trips: more than that many miles off Dash's route (the car's nav chose another road), Dash goes quiet:
+    no sights, milestones, charge heads-ups or turn cues, and no arrival time, until the car is back on the route */
+ const lost=!!(live&&TRIP.OFFQUIET&&state!=='before'&&offRoute>TRIP.OFFQUIET);
+ if(lost)D.prevA=null;
+ if(!lost&&D.prevA!=null&&a>D.prevA&&a-D.prevA<40)r.miles_.forEach(m=>{if(m.a!=null&&D.prevA<m.a&&a>=m.a&&!D.mile[D.route+m.k]){D.mile[D.route+m.k]=now;if(!sim)LS.set('dash-mile',D.mile)}});
  const prevA=D.prevA;D.prevA=a;
  const elev=live&&D.fix.alt!=null?` · ${Math.round(D.fix.alt*3.281).toLocaleString()} ft`:'';
  const chip=$('dgps');chip.className='chip '+(live?(D.gps==='live'?'live':'weak'):'');chip.lastElementChild.textContent=(sim?'Test':live?(D.gps==='live'?'GPS':'GPS weak'):'Plan')+elev;
@@ -1500,7 +1504,8 @@ function dtick(){
   $('dmin').textContent=left>0?`leave in ${mins(left)}`:'leave now';$('dmi').textContent='';}
  else{if(!live||state!=='at'){D.atKey=null;D.atSince=null}
   const tbd=state==='before'&&TXT.tbd;const [t,ap]=tbd?[TXT.tbd,'']:hm(eta);$('deta').innerHTML=`${t}<small>${ap}</small>`;$('dmin').textContent=state==='before'?(tbd?'drive time':'planned arrival'):mins(eta-now);$('dmi').textContent=state==='before'?'':`${Math.round(remMi)} mi`;}
- const cue=r.cueA.find(c=>c.a>a+0.3);let cm=null;
+ if(lost){$('deta').innerHTML='—';$('dmin').textContent='off Dash’s route';$('dmi').textContent=''}
+ const cue=lost?null:r.cueA.find(c=>c.a>a+0.3);let cm=null;
  if(cue){$('dcue').textContent=cue.t;cm=(cue.a-a)*r.scale;$('dcuemeta').textContent=state==='before'?'':showAt?'after you leave':cm<1?'now':`in ${Math.round(cm)} mi`}
  else{$('dcue').textContent='Follow the nav.';$('dcuemeta').textContent=''}
  if(cue&&TRIP.CUEVOICE!==false&&state!=='before'&&state!=='at'){const n=Math.round(cm);if(cm<=5.5&&cm>1.5&&n>=2&&n<=5)say('c5'+cue.id,['in'+n,cue.id]);if(cm<=1.2)say('c1'+cue.id,[cue.id])}
@@ -1508,7 +1513,7 @@ function dtick(){
  const C=[];const add=(p,cls,html,speak)=>C.push({p,cls,html,speak});
  const STAT=[];D.seen=D.seen||{};const fresh=k=>{if(!D.seen[k])D.seen[k]=now;return now-D.seen[k]<18e4};
  if(D.force&&now<D.force.until)add(D.force.p,D.force.cls,D.force.html,D.force.speak);
- if(live&&offRoute>6&&(!TRIP.OFFFROM||a*r.scale>TRIP.OFFFROM)&&(!TRIP.OFFTO||a*r.scale<TRIP.OFFTO))add(0.1,'bad',`Off the plan by about ${Math.round(offRoute)} mi. Check the nav.`,['w_off']);
+ if(live&&!TRIP.OFFQUIET&&offRoute>6&&(!TRIP.OFFFROM||a*r.scale>TRIP.OFFFROM)&&(!TRIP.OFFTO||a*r.scale<TRIP.OFFTO))add(0.1,'bad',`Off the plan by about ${Math.round(offRoute)} mi. Check the nav.`,['w_off']);
  if(RENO&&live&&D.route!=='395'){const f=D.fix;const passedBishop=a>r.cum[bi]+1,beforeHaw=a<r.cum[P.findIndex(p=>p[2]==='hawthorne')];
   if(passedBishop&&beforeHaw&&f.lat>37.42&&f.lat<38.15&&f.lon<-118.55)add(0,'bad','This is 395 toward Mammoth. Turn around for US-6, or switch the route to 395.',['w_395']);
   if(f.lat>39.05&&f.lon>-118.95&&f.lon<-118.55&&f.lat<39.5)add(0,'bad','This is US-95 toward Fallon. 95 Alt at Schurz was the plan.',['w_fallon']);
@@ -1547,9 +1552,9 @@ function dtick(){
  if(!sim&&D.close&&now-D.close<12e4)add(0.6,'mile',TXT.closeCard);
  /* sights: 10, 5, 1 min, now */
  /* charge options: a heads-up about ten miles out, and a card while parked at one */
- if(state==='moving')for(const o of r.opts){const d=(o.a-a)*r.scale;if(d<=11&&d>6){add(5.3,'look',`<small>Charge option · ${Math.round(d)} mi</small>${esc(o.n)}<span class="sub">${esc(o.card)}</span>`,o.say?[o.say]:null);break}}
+ if(state==='moving'&&!lost)for(const o of r.opts){const d=(o.a-a)*r.scale;if(d<=11&&d>6){add(5.3,'look',`<small>Charge option · ${Math.round(d)} mi</small>${esc(o.n)}<span class="sub">${esc(o.card)}</span>`,o.say?[o.say]:null);break}}
  if(showAt){const o=r.opts.find(o=>o.k===atKey);if(o)add(4,'look',`<small>Charging stop</small>${esc(o.card)}`)}
- if(state!=='before'&&state!=='at'){for(const s of r.sights){if(s.day&&now>sunset+15*6e4||s.night&&now<sunset+20*6e4)continue;const d=(s.a-a)*r.scale;const tm=d/mph*60;let lab=null;
+ if(state!=='before'&&state!=='at'&&!lost){for(const s of r.sights){if(s.day&&now>sunset+15*6e4||s.night&&now<sunset+20*6e4)continue;const d=(s.a-a)*r.scale;const tm=d/mph*60;let lab=null;
   if(d<=0&&d>-0.6||d>0&&tm<=0.5)lab='Now';else if(tm<=1.5&&tm>0.5)lab='In 1 min';else if(tm<=5.5&&tm>1.5)lab='In 5 min';else if(tm<=10.5&&tm>5.5)lab='In 10 min';
   if(lab){add(lab==='In 10 min'?5.6:lab==='In 5 min'?5.2:5,'look',`<small>${lab} · ${esc(s.side)}</small>${esc(s.t)}<span class="sub">${esc(s.l)}</span>`,lab==='In 5 min'&&s.s5?['s5_'+(s.v||s.k)]:lab==='Now'?['sn_'+(s.v||s.k)]:null);break}}}
  for(const m of r.miles_){const at=D.mile[D.route+m.k];if(at&&now-at<120000){add(4.5,'mile',`<small>Milestone</small>${esc(m.t)}<span class="sub">${esc(m.l)}</span>`,[m.v]);break}}
@@ -1573,7 +1578,7 @@ function dtick(){
  /* charge line */
  const chK=r.keys.find(([k,i])=>CHARGE[k]&&r.cum[i]>a+0.6);
  const ct=$('dchargetxt');
- if(TRIP.OPTIONS){const nx=r.opts.filter(o=>o.a>a+0.3).slice(0,2);$('dcharge').classList.add('opt');const lab=nx.map(o=>`${o.n} ${Math.round((o.a-a)*r.scale)} mi`);ct.textContent=nx.length?'⚡ '+(lab.join(' · ').length<=27?lab.join(' · '):lab[0]):'No more chargers ahead'}
+ if(TRIP.OPTIONS){const nx=r.opts.filter(o=>o.a>a+0.3).slice(0,2);$('dcharge').classList.add('opt');const lab=nx.map(o=>lost?o.n:`${o.n} ${Math.round((o.a-a)*r.scale)} mi`);ct.textContent=nx.length?'⚡ '+(lost?'Next: ':'')+(lab.join(' · ').length<=27?lab.join(' · '):lab[0]):'No more chargers ahead'}
  else if(showAt&&CHARGE[atKey]){const c=CHARGE[atKey];ct.textContent=`Charge ${c.arr}% → ${c.to}%`;$('dbatt').style.width=c.to*0.36+'%'}
  else if(chK&&chOK(chK[0])){const c=CHARGE[chK[0]];ct.textContent=`${NAMES[chK[0]].replace(' Supercharger','')}: ~${c.arr}% → ${c.to}%`;$('dbatt').style.width=c.arr*0.36+'%'}
  else if(D.route==='395'&&a>r.cum[bi]){ct.textContent='Follow the Tesla’s charging plan on 395.';$('dbatt').style.width='12px'}
@@ -1583,13 +1588,14 @@ function dtick(){
  const pct=Math.max(0,Math.min(100,Math.round(a/r.endAlong*100)));$('dbar').style.width=pct+'%';
  const [rt,rap]=hm(renoEta);
  $('dleft').textContent=a>=r.endAlong-0.5?TXT.madeShort:`${TXT.dest} ~${rt} ${rap}`;$('dpct').textContent=`${Math.max(0,Math.round((r.endAlong-a)*r.scale))} mi · ${pct}%`;
+ if(lost){$('dleft').textContent=TXT.dest;$('dpct').textContent=''}
  $('dhere').hidden=!!live||state==='before';$('dlate').hidden=!!live||state==='before';$('dreset').hidden=!!live||!D.offset;
  $('dgo').hidden=!(state==='before'&&!(live&&(D.fix.spd2||0)>3))||D.go.size>=GO.length;
  {const big=!!(cue&&cm!=null&&cm<=5&&state!=='before'&&state!=='at');$('dcuebox').classList.toggle('big',big);
   /* a trip can show the turn row only near a turn (the Tesla already shows turns) */
   if(TRIP.CUEWITHIN)$('dcuebox').hidden=state!=='before'&&!(cue&&cm!=null&&cm<=TRIP.CUEWITHIN&&state!=='at');
   if(cue&&!big){const sh=CUESHORT[r.key][+cue.id.slice(1)];if(sh)$('dcue').textContent=(state==='before'?'First: ':'Next: ')+sh}}
- D.view={a,state,pos:live?[D.fix.lat,D.fix.lon]:null,mph,delay};TM.viewT=Date.now();try{drawRoad(D.view)}catch(e){console.error(e)}
+ D.view={a,state,pos:live?[D.fix.lat,D.fix.lon]:null,mph,delay,lost};TM.viewT=Date.now();try{drawRoad(D.view)}catch(e){console.error(e)}
  if(sim)drawSimBar(r,a,state);
  const pos=live?[D.fix.lat,D.fix.lon]:(state!=='before'?pointAlongR(r,a):null);if(pos)fetchWx(pos[0],pos[1]);
  fetchOM();fetchCC();
@@ -1728,7 +1734,7 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
  if(D.aDk!==d.key){D.aD=null;D.aDk=d.key;D.hd=null}
  const pr=project(d,pos,D.aD);let aD=pr.a;if(V.state==='before')aD=0;D.aD=aD;
  if(D.prevSt==='before'&&V.state!=='before')D.ovUser=null;D.prevSt=V.state;
- const ov=D.ovUser!=null?D.ovUser:(V.state==='before'||Date.now()<D.ovUntil);
+ const ov=D.ovUser!=null?D.ovUser:(V.state==='before'||V.lost||Date.now()<D.ovUntil);
  $('dview').classList.toggle('ov',ov);
  const mph=V.mph||55,toMin=a=>Math.max(0,(a-aD)*r.scale/mph*60),fmtMin=m=>m<1?'now':m<60?Math.round(m)+' min':Math.floor(m/60)+'h '+String(Math.round(m%60)).padStart(2,'0');
  const stops=stopsFor(d),cc=ccOn(d),wx=wxOn(d,V.delay);let s='';
@@ -1749,8 +1755,8 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
    s+=`<text class="rv-lab b" x="${q[0]+(right?16:-16)}" y="${q[1]+6}" text-anchor="${right?'start':'end'}">${esc(t.k===KE?TXT.dest:SHORT[t.k]||NAMES[t.k])}</text>`});
   const snowZ=wx.map(w=>{const q=X(pointAlongR(d,w.a));return`<circle class="rv-snowz" cx="${q[0]}" cy="${q[1]}" r="15"/>`}).join('');
   {const q=X(pointAlongR(d,0));s+=`<text class="rv-lab b" x="${q[0]+14}" y="${q[1]+6}">${esc(TXT.origin)}</text>`}
-  if(V.state!=='before'){const q=X(pointAlongR(d,aD));s+=`<circle class="rv-me" cx="${q[0]}" cy="${q[1]}" r="9"/>`}
-  s=s.replace('SNOWZ',snowZ);$('dvtag').textContent=(V.state==='before'?'Whole route':'Whole route · tap to go back')+(wx.length?' · ❄ snow':'')+tmTag();
+  if(V.state!=='before'){const q=X(V.lost&&V.pos?V.pos:pointAlongR(d,aD));s+=`<circle class="rv-me" cx="${q[0]}" cy="${q[1]}" r="9"/>`}
+  s=s.replace('SNOWZ',snowZ);$('dvtag').textContent=(V.state==='before'?'Whole route':V.lost?'Whole route · off Dash’s route':'Whole route · tap to go back')+(wx.length?' · ❄ snow':'')+tmTag();
  }else{/* heading up */
   const tgt=(()=>{const c=d.cues.find(c=>c.a>aD+0.15);const e=c?c.a-aD:99;return e<12?Math.max(5,Math.min(30,e*1.7+1.5)):30})();
   const plus=TM.plus&&TM.ready,nowP=performance.now(),dtS=plus&&TM.drawT?(TM.need>nowP?Math.min(0.3,(nowP-TM.drawT)/1000):0.055):null;if(plus)TM.drawT=nowP;   /* a change starts with one small step, never a catch-up jump */
@@ -1914,7 +1920,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
-const APPV='v7.40 · trip starts when you drive off';
+const APPV='v7.41 · quiet off Dash’s route';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
