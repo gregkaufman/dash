@@ -1443,6 +1443,7 @@ document.querySelectorAll('[data-bc]').forEach(b=>b.addEventListener('click',()=
 
 /* ---------- once-only moments ---------- */
 D.kick=LS.get('dash-kick',0);D.close=LS.get('dash-close',0);D.slowSince=null;
+const DEPK='dash-departed'+NS;D.departed=null;D.depA=null;
 
 function dtick(){
  applyTheme();
@@ -1455,8 +1456,22 @@ function dtick(){
   if(near&&D.stillSince&&now-D.stillSince>45000){state='at';atKey=near[0]}
   const nearO=!near&&r.opts.find(o=>o.chargers.some(c=>mpd([D.fix.lat,D.fix.lon],c)<0.35));   /* parked at one of the trip's charge options */
   if(nearO&&D.stillSince&&now-D.stillSince>45000){state='at';atKey=nearO.k;if(now-D.stillSince>18e4)D.stopTaken=true}
-  if(isTripDay()&&(D.fix.spd2||0)*2.237>10&&a>0.3)D.departed=true;
-  if(now<r.sched[K0][1]-4*36e5||(!D.departed&&a<3&&(D.fix.spd2||0)*2.237<10))state='before'}
+  if(sim){/* test mode keeps the original rule */
+   if(isTripDay()&&(D.fix.spd2||0)*2.237>10&&a>0.3)D.departed=true;
+   if(now<r.sched[K0][1]-4*36e5||(!D.departed&&a<3&&(D.fix.spd2||0)*2.237<10))state='before'}
+  else{/* Real GPS: the trip has started only once the car has moved FORWARD along the route: 0.3 miles of progress, on the route, above
+     10 mph, on the trip's day. Until then it is "before the trip" anywhere in the route's first 12 miles, even if home sits a few miles along the
+     route (Greg's does: the Vegas route starts where the 10 begins). Driving the other way along the route never counts. The fact is
+     remembered for the day, so reopening the app at a charger doesn't fall back to the before screen. */
+   if(D.departed==null)D.departed=LS.get(DEPK,null)===TRIP.date&&isTripDay();
+   if(!D.departed&&isTripDay()){
+    if(offRoute<0.25){if(D.depA==null||a<D.depA)D.depA=a;
+     if((D.fix.spd2||0)*2.237>10&&(a-D.depA)*r.scale>=0.3){D.departed=true;LS.set(DEPK,TRIP.date)}
+     /* safety net for the rule above: past the planned start time, on the route at freeway speed is enough */
+     else if(now>r.sched[K0][1]&&(D.fix.spd2||0)*2.237>45){D.departed=true;LS.set(DEPK,TRIP.date)}}
+    else D.depA=null}
+   /* "before" covers the first 12 miles of the route until the car has departed. Farther along, a first look at the app shows the driving view, as it always has. */
+   if(now<r.sched[K0][1]-4*36e5||(!D.departed&&a*r.scale<12))state='before'}}
  else{const p=planAlong(r,now-D.offset);a=p.a;state=p.state;atKey=p.at||null}
  if(D.prevA!=null&&a>D.prevA&&a-D.prevA<40)r.miles_.forEach(m=>{if(m.a!=null&&D.prevA<m.a&&a>=m.a&&!D.mile[D.route+m.k]){D.mile[D.route+m.k]=now;if(!sim)LS.set('dash-mile',D.mile)}});
  const prevA=D.prevA;D.prevA=a;
@@ -1520,7 +1535,8 @@ function dtick(){
  if(live&&(isTripDay()||sim)){
   const dPico=PICO?mpd([D.fix.lat,D.fix.lon],PICO):1e9,moved=D.origin?mpd(D.origin,[D.fix.lat,D.fix.lon]):0;
   const kickNow=TRIP.KICK?(a*r.scale>TRIP.KICK.minMi&&offRoute<TRIP.KICK.maxOff&&(D.fix.spd2||0)*2.237>TRIP.KICK.minMph):(dPico<0.1||(!sim&&moved>3));
-  if(!D.kick&&kickNow&&(D.fix.spd2||0)>1.5){if(sim){if(!D.simKick)D.simKick=now}else{D.kick=now;LS.set('dash-kick',now);say('kick',[TRIP.CLIP.kick(D.route)])}}
+  /* on real GPS the freeway kickoff also waits for "departed", so it can't play while driving the other way along the route */
+  if(!D.kick&&kickNow&&(sim||!TRIP.KICK||D.departed)&&(D.fix.spd2||0)>1.5){if(sim){if(!D.simKick)D.simKick=now}else{D.kick=now;LS.set('dash-kick',now);say('kick',[TRIP.CLIP.kick(D.route)])}}
   const dDrop=mpd([D.fix.lat,D.fix.lon],DROP),spdMph=(D.fix.spd2||0)*2.237;
   if(dDrop<4&&spdMph<50)D.slowSince=D.slowSince||now;else D.slowSince=null;
   const offFwy=dDrop<4&&D.slowSince&&now-D.slowSince>20000&&now-D.lastFast<10*6e4;
@@ -1850,9 +1866,9 @@ chipEl.addEventListener('pointerdown',startHold);['pointerup','pointerleave','po
 chipEl.addEventListener('contextmenu',e=>e.preventDefault());
 if(/[?&]test=1/.test(location.search))setTimeout(()=>enterTest(),300);
 const TP=$('tpanel');
-function enterTest(){D.sim.on=true;D.sim.t=R_().sched[K0][1]-12e4;D.sim.play=false;D.said={};D.mile={};D.gameAt={};D.simKick=0;D.simClose=0;D.fix=null;D.lastA=null;D.prevA=null;D.origin=null;D.mock={};D.force=null;D.seen={};
+function enterTest(){D.sim.on=true;D.sim.t=R_().sched[K0][1]-12e4;D.sim.play=false;D.said={};D.mile={};D.gameAt={};D.simKick=0;D.simClose=0;D.fix=null;D.lastA=null;D.prevA=null;D.origin=null;D.mock={};D.force=null;D.seen={};D.departed=false;D.depA=null;
  document.body.classList.add('testing');TP.hidden=false;buildTestPanel();simStep(0)}
-function exitTest(msg){D.sim.on=false;D.sim.play=false;D.fix=null;D.mile=LS.get('dash-mile',{});D.said={};D.mock={};D.force=null;D.seen={};D.lastA=null;D.origin=null;
+function exitTest(msg){D.sim.on=false;D.sim.play=false;D.fix=null;D.departed=null;D.depA=null;D.mile=LS.get('dash-mile',{});D.said={};D.mock={};D.force=null;D.seen={};D.lastA=null;D.origin=null;
  document.body.classList.remove('testing');TP.hidden=true;if(msg){D.force={p:0.5,cls:'look',html:esc(msg),until:Date.now()+8000}}dtick()}
 function simX(){const x=D.sim.x;if(typeof x==='number')return x;const busy=AB||performance.now()<(D.holdUntil||0);return busy?1:x==='smart'?120:600}
 function simStep(realMs){if(!D.sim.on)return;const r=R_();if(D.sim.play)D.sim.t+=realMs*simX();
@@ -1898,7 +1914,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
-const APPV='v7.39 · no food row';
+const APPV='v7.40 · trip starts when you drive off';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
