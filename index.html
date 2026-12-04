@@ -1573,7 +1573,7 @@ function dtick(){
   /* a trip can show the turn row only near a turn (the Tesla already shows turns) */
   if(TRIP.CUEWITHIN)$('dcuebox').hidden=state!=='before'&&!(cue&&cm!=null&&cm<=TRIP.CUEWITHIN&&state!=='at');
   if(cue&&!big){const sh=CUESHORT[r.key][+cue.id.slice(1)];if(sh)$('dcue').textContent=(state==='before'?'First: ':'Next: ')+sh}}
- D.view={a,state,pos:live?[D.fix.lat,D.fix.lon]:null,mph,delay};try{drawRoad(D.view)}catch(e){console.error(e)}
+ D.view={a,state,pos:live?[D.fix.lat,D.fix.lon]:null,mph,delay};TM.viewT=Date.now();try{drawRoad(D.view)}catch(e){console.error(e)}
  if(sim)drawSimBar(r,a,state);
  const pos=live?[D.fix.lat,D.fix.lon]:(state!=='before'?pointAlongR(r,a):null);if(pos)fetchWx(pos[0],pos[1]);
  fetchOM();fetchCC();
@@ -1612,7 +1612,7 @@ const SV='http://www.w3.org/2000/svg';
 /* ---------- terrain under the road view (optional, a trip that ships map files) ----------
    Real elevation (Mapterhorn) and OpenStreetMap water, roads and rail (OpenFreeMap), packed per trip as PMTiles and read from
    the phone, so it works with no signal. MapLibre draws only this background; the route, labels and markers stay Dash's own. */
-const TM={want:!!TRIP_.map&&LS.get('dash-map','classic')==='terrain',map:null,ready:false,failed:false,day:null,stage:'',tries:0};
+const TM={want:!!TRIP_.map&&/^terrain/.test(LS.get('dash-map','classic')),plus:!!TRIP_.map&&LS.get('dash-map','classic')==='terrainplus',map:null,ready:false,failed:false,day:null,stage:'',tries:0};
 const tmSay=(m,stage)=>{TM.msg=m;if(stage!=null)TM.stage=stage;const e=$('tmstat');if(e)e.textContent=m;if(stage!=null){const t=$('dvtag');if(t&&TM.want&&!TM.ready)t.textContent=t.textContent.replace(/ · (terrain: .*|no terrain)$/,'')+tmTag()}};
 const tmLoad=src=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=()=>rej(new Error('couldn’t load '+src.split('?')[0]));document.head.appendChild(e)});
 const tmWait=(p,ms,what)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(what+' took too long')),ms))]);
@@ -1700,6 +1700,12 @@ function tmCam(lat,lon,pxPerLon,bearing,top){if(!TM.ready)return;const el=$('dma
  if(TM.day!==(D.theme==='day'))TM.map.setStyle(tmStyle());
  TM.map.jumpTo({center:[lon,lat],zoom:Math.log2(pxPerLon*360/512),bearing,padding:{top:Math.max(0,top),bottom:0,left:0,right:0}})}
 if(TM.want)setTimeout(tmStart,200);
+/* Terrain+ : between GPS fixes, redraw about 18 times a second, but only while the view is turning or zooming, the car is moving,
+   and the Drive screen is showing. The position is carried forward along the route from the last fix by speed. */
+if(TM.plus)setInterval(()=>{if(!TM.ready||!(TM.need>performance.now())||document.visibilityState!=='visible')return;
+ const V=D.view,box=$('dview');if(!V||V.state==='before'||V.state==='at'||box.classList.contains('ov')||!(box.clientWidth>50))return;
+ const sim=D.sim&&D.sim.on,dt=sim||!TM.viewT?0:Math.min(1.5,(Date.now()-TM.viewT)/1000),r=R_();
+ try{drawRoad({...V,a:V.a+(V.mph||0)/3600*dt/r.scale,pos:null,anim:true});TM.frames=(TM.frames||0)+1}catch(e){console.warn('terrain+ frame',e&&e.message)}},55);
 function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');const W=box.clientWidth||360,H=box.clientHeight||300;if(W<50)return;
  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);const d=DR_(),r=R_(),now=NOW();
  const pos=V.pos||pointAlongR(r,V.a);
@@ -1731,9 +1737,12 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
   s=s.replace('SNOWZ',snowZ);$('dvtag').textContent=(V.state==='before'?'Whole route':'Whole route · tap to go back')+(wx.length?' · ❄ snow':'')+tmTag();
  }else{/* heading up */
   const tgt=(()=>{const c=d.cues.find(c=>c.a>aD+0.15);const e=c?c.a-aD:99;return e<12?Math.max(5,Math.min(30,e*1.7+1.5)):30})();
-  D.vr+=(tgt-D.vr)*(Math.abs(tgt-D.vr)>12?1:0.35);const range=D.vr;
+  const plus=TM.plus&&TM.ready,nowP=performance.now(),dtS=plus&&TM.drawT?(TM.need>nowP?Math.min(0.3,(nowP-TM.drawT)/1000):0.055):null;if(plus)TM.drawT=nowP;   /* a change starts with one small step, never a catch-up jump */
+  if(dtS!=null)D.vr+=(tgt-D.vr)*(1-Math.exp(-dtS/0.9));else D.vr+=(tgt-D.vr)*(Math.abs(tgt-D.vr)>12?1:0.35);const range=D.vr;
   const look=Math.max(0.6,Math.min(5,range*0.22));const car=pointAlongR(d,aD);const h=brg(car,pointAlongR(d,Math.min(d.len,aD+look)));
-  if(D.hd==null)D.hd=h;else{let dh=Math.atan2(Math.sin(h-D.hd),Math.cos(h-D.hd));D.hd+=Math.abs(dh)>1?dh:dh*0.4}
+  if(D.hd==null)D.hd=h;else{let dh=Math.atan2(Math.sin(h-D.hd),Math.cos(h-D.hd));D.hd+=Math.abs(dh)>1?dh:dtS!=null?dh*(1-Math.exp(-dtS/0.6)):dh*0.4}
+  /* Terrain+: keep redrawing for a moment whenever the view is still turning or zooming; on a straight road at a steady zoom nothing extra runs */
+  if(plus){const left=Math.abs(Math.atan2(Math.sin(h-D.hd),Math.cos(h-D.hd)));if(left>0.0025||Math.abs(tgt-D.vr)>0.04)TM.need=nowP+500}
   const band=56,cx=W/2,cy=H-band-30,sc=(cy-14)/range,ch=Math.cos(D.hd),sh=Math.sin(D.hd),kx=Math.cos(car[0]*rad)*69.17;
   const X=p=>{const dx=(p[1]-car[1])*kx,dy=(p[0]-car[0])*69.17;return[cx+(dx*ch-dy*sh)*sc,cy-(dx*sh+dy*ch)*sc]};
   tmCam(car[0],car[1],sc*kx,D.hd*180/Math.PI,2*cy-H);
@@ -1762,6 +1771,7 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
    if(m.kind!=='sight'){if(side<0&&q[0]-gap-estW<4)side=1;else if(side>0&&q[0]+gap+estW>W-4&&q[0]-gap-estW>4)side=-1}
    if(RV2&&!(m.kind==='sight'&&m.side)&&m.kind!=='nv'){const wN=Math.min(m.n.length,24)*8.6,hit=sd=>{const x0=sd>0?q[0]+gap:q[0]-gap-wN,x1=x0+wN;return x0<4||x1>W-4||RS.some(p=>p[0]>x0-8&&p[0]<x1+8&&p[1]>q[1]-22&&p[1]<q[1]+(tmS?24:10))};
     if(hit(side)&&!hit(-side))side=-side}
+   if(TM.plus){const ck=m.kind+':'+(m.k||m.n);if(V.anim&&TM.sides&&TM.sides[ck]!=null)side=TM.sides[ck];else if(!V.anim)(TM.sidesNext=TM.sidesNext||{})[ck]=side}
    const avail=(side>0?W-4-q[0]-gap:q[0]-gap-4)/8.6,maxN=Math.floor(Math.min(RV2?30:24,avail));
    const lx=q[0]+side*gap,anc=side>0?'start':'end';
    if(m.kind==='ch')s+=`<g class="rv-ch" transform="translate(${q[0]},${q[1]})"><circle r="12"/><path d="M1.5-7-4 1h4l-1.5 6 5.5-8h-4z"/></g>`;
@@ -1781,7 +1791,7 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
    if(maxN<5)return;const nm=m.n.length>maxN?m.n.slice(0,maxN-1).trimEnd()+'…':m.n;const tm=tmS;
    if(tm)used[used.length-1].two=true;
    addL(`<text class="rv-lab ${cls}" x="${lx}" y="${q[1]+(tm?-2:6)}" text-anchor="${anc}">${esc(nm)}${m.kind==='town'&&m.svc?' 🍴':''}${tm?`<tspan class="rv-min" x="${lx}" dy="17">${tm}</tspan>`:''}</text>`)});
-  s+=sL;
+  s+=sL;if(TM.plus&&!V.anim){TM.sides=TM.sidesNext||{};TM.sidesNext=null}
   /* elevation strip */
   const y0=H-6,y1=H-band+6;let lo=1e9,hi=-1e9;const N=40,ev=[];for(let i=0;i<=N;i++){const a=aD+range*i/N;const e=a<=d.len?elevAt(d,a):elevAt(d,d.len);ev.push(e);lo=Math.min(lo,e);hi=Math.max(hi,e)}
   const span=Math.max(1500,hi-lo),base=lo-span*0.1;const ex=i=>10+(W-20)*i/N,ey=e=>y0-(e-base)/(span*1.15)*(y0-y1);
@@ -1888,7 +1898,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
-const APPV='v7.37 · chime when you pick Music or Podcast';
+const APPV='v7.38 · Terrain+';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
@@ -1905,10 +1915,10 @@ drawSpots();
 {const el=$('tpick'),on=v=>`aria-pressed="${v}"`,seg=(lab,items)=>`<div class="bchg"><b>${lab}</b><div class="seg" role="group" aria-label="${lab}">${items}</div></div>`;
  let h=seg('Trip',`<button data-trip="auto" ${on(ACTIVE.tripPick==='auto')}>Auto</button>`+ACTIVE.order().map(t=>`<button data-trip="${t.id}" ${on(ACTIVE.tripPick===t.id)}>${esc(t.name)}</button>`).join(''));
  if(TRIP_.legs.length>1)h+=seg('Leg',`<button data-leg="auto" ${on(ACTIVE.legPick==='auto')}>Auto</button>`+TRIP_.legs.map(l=>`<button data-leg="${l.id}" ${on(ACTIVE.legPick===l.id)}>${esc(l.label)}</button>`).join(''));
- const mp=LS.get('dash-map','classic')==='terrain'?'terrain':'classic';
- if(TRIP_.map)h+=seg('Road view',`<button data-map="classic" ${on(mp==='classic')}>Classic</button><button data-map="terrain" ${on(mp==='terrain')}>Terrain</button>`);
- h+=`<p class="fine">Showing ${esc(TRIP_.name)}, ${esc(TRIP_.when)}${TRIP_.legs.length>1?' · '+esc(TRIP.label):''}. Auto picks by date.${TRIP_.map?' Terrain adds real mountains, water and roads under the road view (14 MB, saved on the phone the first time). Map data © OpenStreetMap contributors, OpenFreeMap, Mapterhorn.':''}</p>`;
- if(TRIP_.map&&mp==='terrain')h+=`<p class="fine" id="tmstat" role="status">${esc(TM.msg||'Terrain: starting…')}</p>`;
+ const mp=['terrain','terrainplus'].includes(LS.get('dash-map','classic'))?LS.get('dash-map','classic'):'classic';
+ if(TRIP_.map)h+=seg('Road view',`<button data-map="classic" ${on(mp==='classic')}>Classic</button><button data-map="terrain" ${on(mp==='terrain')}>Terrain</button><button data-map="terrainplus" ${on(mp==='terrainplus')}>Terrain+</button>`);
+ h+=`<p class="fine">Showing ${esc(TRIP_.name)}, ${esc(TRIP_.when)}${TRIP_.legs.length>1?' · '+esc(TRIP.label):''}. Auto picks by date.${TRIP_.map?' Terrain adds real mountains, water and roads under the road view (14 MB, saved on the phone the first time). Terrain+ also turns and zooms the view smoothly. Map data © OpenStreetMap contributors, OpenFreeMap, Mapterhorn.':''}</p>`;
+ if(TRIP_.map&&mp!=='classic')h+=`<p class="fine" id="tmstat" role="status">${esc(TM.msg||'Terrain: starting…')}</p>`;
  el.innerHTML=h;
  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.trip)localStorage.setItem('dash-trip',JSON.stringify(b.dataset.trip));if(b.dataset.leg)localStorage.setItem('dash-leg-'+TRIP_.id,JSON.stringify(b.dataset.leg));if(b.dataset.map)localStorage.setItem('dash-map',JSON.stringify(b.dataset.map))}catch(_){}location.reload()});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||(D.sim&&D.sim.on))return;const n=ACTIVE.pick();if(n.trip!==TRIP_||n.leg!==TRIP)location.reload()})}
