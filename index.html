@@ -236,6 +236,8 @@ body.driving .tabs a[aria-current=page]{color:var(--d-ink);background:var(--d-ca
 .dcharge{display:flex;align-items:center;gap:12px;font:700 clamp(20px,6vw,24px)/1.25 -apple-system,Inter,sans-serif}
 .dcharge .b{flex:none;width:44px;height:22px;border:3px solid currentColor;border-radius:5px;position:relative}
 .dcharge .b::after{content:"";position:absolute;right:-7px;top:4px;width:4px;height:8px;background:currentColor;border-radius:0 2px 2px 0}
+.dcharge.opt .b{display:none}
+.tpick .bchg:first-child{margin-top:0;border-top:0;padding-top:0}.tpick .fine{margin:6px 0 0}
 .dcharge .b i{position:absolute;left:2px;top:2px;bottom:2px;background:var(--d-ok);border-radius:2px}
 .dprog .bar2{height:14px;border-radius:99px;background:var(--d-card);overflow:hidden}
 .dprog .bar2 i{display:block;height:100%;background:var(--d-acc);width:0}
@@ -378,6 +380,13 @@ nav.tabs,.tabs{padding-left:max(2vw,6px,env(safe-area-inset-left));padding-right
 .rv-lab.sg{fill:var(--d-alert);font-size:16px}
 .rv-lab.tn{fill:var(--d-sub);font-size:15px;font-weight:650}
 .rv-lab.nv{fill:var(--d-ok)}
+.rv-lab.st{fill:var(--d-sub);font-size:13px;font-weight:800;letter-spacing:.14em}
+.dmap{position:absolute;inset:0;opacity:0}.dview.tm .dmap{opacity:1}
+.dmap canvas{position:absolute;left:0;top:0;outline:0}.dmap .maplibregl-control-container{display:none}
+.rv-elbg{fill:var(--d-card);opacity:.78}
+.dview.tm .rv-cas{stroke:var(--d-card);opacity:.9}
+.rv-border{fill:none;stroke:var(--d-sub);stroke-width:2.5;stroke-dasharray:9 7;stroke-linecap:round;opacity:.75}
+.dcue[hidden]{display:none!important}
 .rv-min{fill:var(--d-sub);font-weight:650;font-size:14px}
 .dview.ov .dalert{display:none!important}
 .dview.ov .dvtag{top:auto;bottom:10px}
@@ -610,6 +619,7 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
 <div class="tpanel" id="tpanel" hidden></div>
 
 <section id="v-trip">
+  <div class="card decide tpick" id="tpick"></div>
   <h2>The day at a glance</h2>
   <div class="card">
     <div class="fig"><svg id="chart" role="img" aria-label="Elevation and estimated battery level across the day"></svg></div>
@@ -702,7 +712,8 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
   </symbol>
 </defs></svg>
 
-<script src="voice.js?v=62f8e5be"></script>
+<script>window.DASH_VOICEV={"reno":"ea830eed","shared":"94ae2edf","vegas":"2bedac65"};window.DASH_MAPV={"map-vegas-t.pmtiles":"699493ff","map-vegas-v.pmtiles":"a81f4ab4","maplibre-gl.js":"243f9a9b","pmtiles.js":"a3c9ccf9"}</script>
+<script src="voice-shared.js?v=94ae2edf"></script>
 <script>
 /* Trip 1 · Thanksgiving Road Trip 2026 · West LA to Reno (canceled; kept as the reference trip).
    Everything specific to this trip lives here: road shapes, stops, schedule, sights, weather points,
@@ -825,6 +836,7 @@ const NAV=B=>[['Tesla Supercharger, 16862 CA-14, Mojave, CA 93501','At The Workz
  ['Silver Legacy Resort Casino, 407 N Virginia St, Reno, NV 89501','Our hotel · check in ~8:05 PM',0,'407 N Virginia St, Reno, NV 89501']];
 
 const sunset=T(16,40);
+const BENTON=[37.82,-118.48],TOP395=[38.0881,-119.1819];
 
 /* ---------- sights along both routes (informational) ---------- */
 const SIGHTS=[
@@ -893,7 +905,7 @@ const TXT={roll:'Wheels roll Sunday at 8:00 AM',made:'We made it to Reno!',madeS
 /* test mode: alerts you can fake */
 const FAKE={alerts:[['w_395','395 wrong way'],['w_fallon','Fallon wrong way'],['w_geiger','Geiger Grade']],
  msg:{w_395:'This is 395 toward Mammoth. Turn around for US-6, or switch the route to 395.',w_fallon:'This is US-95 toward Fallon. 95 Alt at Schurz was the plan.',w_geiger:'This heads to Geiger Grade. The plan is I-80 from Fernley.'},
- wxArea:'Mono County',cc:{route:'395',county:'MNO',st:'R-2',loc:'Conway Summit'}};
+ wxArea:'Mono County',cc:{route:'395',county:'MNO',st:'R-2',loc:'Conway Summit'},snowAt:['pass','conway','bishop','hawthorne']};
 
 /* ---------- page sections only this trip has (they fill the <template data-slot> marks in head.html) ---------- */
 const html={
@@ -937,12 +949,191 @@ numbers:`<h2>Good numbers to have</h2>
   <div class="btns"><a class="btn o" href="https://quickmap.dot.ca.gov/">Caltrans QuickMap</a><a class="btn o" href="https://www.nvroads.com/">nvroads.com</a></div>`,
 footer:`<b>Happy Thanksgiving!</b>`};
 
-return {id:'reno',name:'Thanksgiving Road Trip 2026',date:DATE,utcHours:-8,T,miles:550,
+/* ---------- how the engine should treat this trip ---------- */
+const leg={id:'main',label:'Sun Nov 22',date:DATE,utcHours:-8,miles:550,T,
+ KEYS:{start:'la',end:'hawkshead',last:'legacy'},   /* stop keys: where we start, where we arrive, the final stop */
+ END_R:2.2,                                         /* how close (mi) counts as "at" the arrival point */
+ WXEND:'reno',                                      /* weather point used for the arrival stop */
+ routeKey:r=>r==='395'?'r395':'bypass',             /* the Trip tab's route switch -> ROUTES key */
+ routeInit:(key,r,{project,P})=>({bentonA:key==='bypass'?project(r,BENTON,null).a:null,topA:key==='bypass'?r.cum[P.findIndex(p=>p[2]==='pass')]:project(r,TOP395,null).a}),
+ DRAW:{bypass:GC.concat(GB),r395:GC.concat(G3)},    /* detailed road shape per route */
+ NOSIG:{bypass:[BENTON,[38.39,-118.11]]},           /* stretch with no cell signal */
+ WXONLY:{conway:'r395',carson:'r395'},              /* weather points that belong to one route only */
+ CHONLY:{r395:['mojave','bishop']},                 /* planned chargers that apply on a route */
+ ALTFROM:'bishop',                                  /* the overview draws the other route from this stop on */
+ OVSKIP:['legacy','pass','mina','walker','yerington','conway','carson'],   /* stops without a label on the overview */
+ CLIP:{kick:r=>r==='395'?'k_395':'k_bypass',close:r=>r==='395'?'x_395':'x_bypass'},
+ RENO:true,                                         /* turns on the Bishop decision, wrong-way alerts, chain controls and games written for this trip */
+
  P,ALT,sched,stops,elev,batt,marks,CHART,pins,MAP,PREP,GO,SPOTGROUPS,
  PICO,DROP,LEGACY,BISHOP,CHARGE,NAMES,ALTK,ROUTES,NAV,sunset,
- SIGHTS,stateSide,milestones,BENTON:[37.82,-118.48],TOP395:[38.0881,-119.1819],NOSIG_END:[38.39,-118.11],
+ SIGHTS,stateSide,milestones,
  WXPTS,WXNAME,WXTIME,CC:{url:'https://cwwp2.dot.ca.gov/data/d9/cc/ccStatusD09.json',routes:['6','14','395']},
- GC,GB,G3,ELEV,TOWNS,SVCX,CUESHORT,SHORT,CCSEG,TXT,FAKE,html};
+ ELEV,TOWNS,SVCX,CUESHORT,SHORT,CCSEG,TXT,FAKE,html};
+return {id:'reno',name:'Reno',when:'Nov 22',voice:'reno',legs:[leg]};
+})();
+/* Trip 2 · Las Vegas weekend, Dec 4-6, 2026 · West LA to The Orleans and back.
+   GENERATED by tools/make_vegas.py from OSRM routes, Open-Meteo elevations and OpenStreetMap coordinates. Edit the generator, not this file.
+   Two legs (Friday out, Sunday home). Stops are flexible: charge options are listed and announced, never promised.
+   Nothing private: no home and no school. Each leg starts and ends on the freeway. */
+(window.DASH_TRIPS=window.DASH_TRIPS||{}).vegas=(()=>{
+const mk=date=>(h,m)=>new Date(`${date}T${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:00-08:00`).getTime();
+const NAMES={"la":"West LA","orleans":"The Orleans","barstow":"Barstow","yermo":"Yermo","baker":"Baker","primm":"Primm","jean":"Jean","mtnpass":"Mountain Pass","cajon":"Cajon Pass","line":"State line"};
+const NAV=[["Tesla Supercharger, 2796 Tanger Way, Barstow, CA 92311","Charge option · Outlets at Barstow · 70 stalls, food, restrooms",0,"2796 Tanger Way, Barstow, CA 92311"],["Tesla Supercharger, 1503 E Main St, Barstow, CA 92311","Charge option · 120 stalls",0,"1503 E Main St, Barstow, CA 92311"],["EddieWorld, 36017 Calico Rd, Yermo, CA 92398","Charge option · 22 stalls, restrooms, candy",0,"36017 Calico Rd, Yermo, CA 92398"],["Tesla Supercharger, 71808 Baker Blvd, Baker, CA 92309","Charge option · 96 stalls, near the thermometer",0,"71808 Baker Blvd, Baker, CA 92309"],["Tesla Supercharger, 31900 Las Vegas Blvd S, Primm, NV 89019","Charge option · 42 stalls",0,"31900 Las Vegas Blvd S, Primm, NV 89019"],["Tesla Supercharger, 22625 NV-161, Jean, NV 89019","Charge option · 64 stalls at Terrible’s",0,"22625 NV-161, Jean, NV 89019"],["The Orleans Hotel & Casino, 4500 W Tropicana Ave, Las Vegas, NV 89103","Our hotel",1,"4500 W Tropicana Ave, Las Vegas, NV 89103"]];
+const TOWNS=[["Pomona",34.066,-117.76],["Ontario",34.066,-117.61],["Victorville",34.53,-117.3,1]],SVCX=[["Barstow",34.888,-117.02],["Yermo",34.905,-116.83],["Baker",35.265,-116.075],["Primm",35.61,-115.39]];
+const BORDER=[[36.4136,-116.4288],[36.3017,-116.2834],[36.2505,-116.2163],[36.1039,-116.0266],[36.0868,-116.0046],[36.0402,-115.9444],[36.0224,-115.9217],[35.8495,-115.6996],[35.5537,-115.3235],[35.5363,-115.3015],[35.4696,-115.2174],[35.4517,-115.1947],[35.256,-114.9491],[35.0203,-114.6382],[35.0159,-114.6379],[35.0292,-114.6368],[35.0088,-114.6363],[35.0334,-114.6351],[35.0374,-114.6329],[35.0019,-114.6329],[35.0412,-114.6302],[35.0446,-114.6267],[35.0498,-114.6204],[35.0501,-114.62],[35.0557,-114.6101],[35.0584,-114.607]];
+return {id:'vegas',name:'Las Vegas',when:'Dec 4–6',voice:'vegas',map:'vegas',legs:[
+{id:'out',label:'Fri out',date:'2026-12-04',utcHours:-8,miles:280.8,LSKEY:'vegas-out',
+ KEYS:{start:'la',end:'orleans',last:'orleans'},END_R:0.4,WXEND:'vegas',
+ ...(()=>{const T=mk('2026-12-04');
+ const P=[[34.01718,-118.48258,"la"],[34.01517,-118.48642],[34.0145,-118.48565],[34.0151,-118.48467],[34.02286,-118.47472],[34.02757,-118.45632],[34.02768,-118.45124],[34.03006,-118.4415],[34.03165,-118.42914],[34.03169,-118.41525],[34.03011,-118.40918],[34.02903,-118.39577],[34.02989,-118.39247],[34.03622,-118.3816],[34.0369,-118.37875],[34.03406,-118.36437],[34.03371,-118.36037],[34.03523,-118.3278],[34.03679,-118.3144],[34.03664,-118.28588],[34.03767,-118.27967],[34.03783,-118.27408],[34.03717,-118.27177],[34.03206,-118.2627],[34.02991,-118.25687],[34.02435,-118.24652],[34.02368,-118.24428],[34.02373,-118.24178],[34.02796,-118.23093],[34.02929,-118.22519],[34.03021,-118.22344],[34.03458,-118.2204],[34.03982,-118.21913],[34.04662,-118.21482],[34.04946,-118.214],[34.05317,-118.21375],[34.05417,-118.21285],[34.05441,-118.21155],[34.05345,-118.20659],[34.05537,-118.19769],[34.05542,-118.18496],[34.06125,-118.17134],[34.06112,-118.1652],[34.06155,-118.16331],[34.07059,-118.14662],[34.07119,-118.14426],[34.07225,-118.05373],[34.07178,-118.05127],[34.06889,-118.04386],[34.0679,-118.03553],[34.06789,-118.02283],[34.06527,-118.01559],[34.06387,-118.00838],[34.06998,-117.96243],[34.07229,-117.94089],[34.07167,-117.87148],[34.07113,-117.86684],[34.0684,-117.861],[34.06791,-117.85856],[34.06868,-117.83974],[34.06676,-117.83292],[34.06405,-117.82681],[34.06348,-117.81855],[34.06377,-117.81214],[34.06453,-117.80817],[34.07157,-117.7923],[34.07264,-117.788],[34.07272,-117.7769],[34.07082,-117.76378],[34.07106,-117.75955],[34.08063,-117.73548],[34.08138,-117.73246],[34.08182,-117.69981],[34.08277,-117.69579],[34.08656,-117.68695],[34.0872,-117.68347],[34.08731,-117.64534],[34.0867,-117.64056],[34.0853,-117.6371],[34.07059,-117.61142],[34.06816,-117.60449],[34.0675,-117.59775],[34.06728,-117.55383],[34.06687,-117.54813],[34.06748,-117.54577],[34.06871,-117.54454],[34.07,-117.54416],[34.07381,-117.5447],[34.08982,-117.54433],[34.09469,-117.5428],[34.09926,-117.53984],[34.10199,-117.53711],[34.16935,-117.45576],[34.17843,-117.44047],[34.18605,-117.43147],[34.19358,-117.42093],[34.19573,-117.41908],[34.20459,-117.41427],[34.22065,-117.41],[34.224,-117.40986],[34.22633,-117.4113],[34.24179,-117.43156],[34.24723,-117.43763],[34.25167,-117.44609],[34.25439,-117.44879],[34.25791,-117.44988],[34.26335,-117.44931],[34.27356,-117.44947],[34.27977,-117.45189],[34.28871,-117.45147],[34.29186,-117.45222],[34.29405,-117.45347],[34.30245,-117.46035],[34.30624,-117.468],[34.31388,-117.47701],[34.31672,-117.47941],[34.32063,-117.48132],[34.32457,-117.48207],[34.33222,-117.48215],[34.33585,-117.48109],[34.33836,-117.4787],[34.33987,-117.47557],[34.34032,-117.47244],[34.33991,-117.4649],[34.34081,-117.45842],[34.34519,-117.44553],[34.34774,-117.44152],[34.35057,-117.43918],[34.35657,-117.4373],[34.35955,-117.43555],[34.37377,-117.42259],[34.39587,-117.40431],[34.47804,-117.34005],[34.50256,-117.32448],[34.52296,-117.31861],[34.53842,-117.31063],[34.54083,-117.30797],[34.54991,-117.29304],[34.55159,-117.29103],[34.56262,-117.28469],[34.58803,-117.26172],[34.62742,-117.23052],[34.64534,-117.21705],[34.64786,-117.21585],[34.66798,-117.20985],[34.67138,-117.2099],[34.68246,-117.21286],[34.68776,-117.2124],[34.72179,-117.1943],[34.72471,-117.19215],[34.7543,-117.16493],[34.80795,-117.099],[34.81088,-117.09716],[34.81586,-117.09563],[34.8649,-117.08145],[34.86876,-117.07856],[34.88251,-117.06284],[34.88421,-117.05851],[34.88589,-117.04467],[34.8858,-117.01445],[34.88627,-117.00916],[34.88767,-117.00599],[34.90409,-116.98337],[34.90549,-116.98028],[34.90826,-116.97066],[34.90812,-116.96718],[34.90142,-116.92485],[34.90099,-116.89793],[34.91096,-116.82503],[34.91081,-116.80582],[34.92792,-116.72343],[34.94698,-116.68246],[34.99981,-116.56149],[35.03247,-116.47119],[35.07842,-116.40005],[35.07908,-116.39679],[35.07946,-116.38692],[35.0826,-116.37962],[35.08365,-116.37533],[35.08792,-116.3376],[35.08681,-116.32913],[35.08726,-116.3235],[35.0886,-116.31726],[35.09798,-116.29324],[35.10027,-116.26902],[35.10093,-116.26624],[35.10284,-116.26174],[35.12175,-116.22889],[35.13103,-116.21388],[35.18529,-116.16376],[35.19264,-116.15444],[35.19452,-116.14969],[35.19717,-116.12768],[35.19844,-116.1242],[35.19998,-116.12177],[35.20307,-116.11898],[35.25023,-116.09118],[35.25406,-116.08761],[35.27676,-116.05173],[35.27882,-116.04943],[35.2837,-116.0455],[35.28543,-116.04329],[35.36731,-115.91282],[35.36906,-115.9082],[35.39305,-115.82992],[35.39737,-115.81081],[35.40255,-115.79152],[35.47329,-115.5899],[35.47416,-115.5842],[35.47462,-115.57208],[35.47178,-115.56032],[35.46962,-115.54425],[35.46775,-115.525],[35.46801,-115.51396],[35.46992,-115.50694],[35.47013,-115.50277],[35.46473,-115.48317],[35.46178,-115.47635],[35.46101,-115.47158],[35.4614,-115.46772],[35.46223,-115.46513],[35.46987,-115.45193],[35.47198,-115.44973],[35.47489,-115.44777],[35.61438,-115.38801],[35.68334,-115.37608],[35.74491,-115.35419],[35.82297,-115.29712],[35.8259,-115.29445],[35.88427,-115.22729],[35.88985,-115.22152],[35.94032,-115.18599],[35.94506,-115.1835],[35.95239,-115.18191],[35.98464,-115.18076],[36.00975,-115.18024],[36.05792,-115.18062],[36.10093,-115.18004],[36.10096,-115.20001],[36.1024,-115.20062,"orleans"]];
+ const sched={la:[T(12,0),T(12,0)],orleans:[T(17,30),T(17,30)]};
+ const CAJON=[34.349,-117.448],MTNPASS=[35.47,-115.544];
+ return {T,P,sched,ALT:[],PICO:null,LEGACY:null,BISHOP:null,CHARGE:{},DROP:P[P.length-1].slice(0,2),sunset:T(16,33),
+  ROUTES:{main:{key:'main',cueId:'c',pts:P,miles:280.8,sched,cues:[[34.066,-117.548,"Take I-15 north toward Barstow and Las Vegas."],[36.099,-115.183,"Exit at Tropicana Avenue, then west to The Orleans."]]}},
+  DRAW:{main:P},CUESHORT:{main:["I-15 north","Exit · Tropicana"]},CUEVOICE:false,
+  routeInit:(key,r,{project})=>({topA:project(r,MTNPASS,null).a,cajonA:project(r,CAJON,null).a}),
+  milestones:(key,r,topA)=>[{k:'line',a:r.lineA,t:"Welcome to Nevada!",l:"Las Vegas is about 40 miles ahead.",v:'m_nv_o'},{k:'half',a:r.endAlong*0.52,t:"Halfway to Las Vegas!",l:'About '+Math.round(r.endAlong*(1-0.52)*r.scale)+' miles to go.',v:'m_half_o'},
+   {k:'cajon',a:r.cajonA,t:"Cajon Summit",l:"More than 4,000 ft. Welcome to the high desert.",v:'m_cajon_o'},{k:'top',a:topA,t:"Mountain Pass · 4,730 ft",l:"The highest point of the trip.",v:'m_top_o'}],
+  /* the real state line where I-15 crosses it (OpenStreetMap), as a straight piece: true = Nevada side */
+  stateSide:(lat,lon)=>lat-(35.60697+(lon-(-115.39118))*(-0.78847))>0,
+  WXTIME:{cajon:T(13,35),barstow:T(14,30),baker:T(16,10),mtnpass:T(16,55),vegas:T(18,5)}}})(),
+ WXPTS:[["cajon",34.349,-117.448],["barstow",34.8864,-117.0198],["baker",35.2625,-116.0808],["mtnpass",35.47,-115.544],["vegas",36.1024,-115.2009]],WXNAME:{"cajon":"Cajon Pass","barstow":"Barstow","baker":"Baker","mtnpass":"Mountain Pass","vegas":"Las Vegas"},WXWATCH:['cajon','mtnpass'],
+ OPTIONS:[{"k":"barstow","n":"Barstow","pos":[34.8491,-117.0855],"chargers":[[34.8491,-117.0855],[34.8864,-117.0198],[34.8937,-117.0025]],"card":"Outlets: 70 stalls, food, restrooms · Main St: 120 stalls","say":"o_barstow_o"},{"k":"yermo","n":"Yermo","pos":[34.907,-116.8346],"chargers":[[34.907,-116.8346],[34.9195,-116.7692]],"card":"EddieWorld: 22 stalls, restrooms, candy · Sunrise Canyon: 40 stalls","say":"o_yermo_o"},{"k":"baker","n":"Baker","pos":[35.2625,-116.0808],"chargers":[[35.2625,-116.0808]],"card":"96 stalls · food · by the giant thermometer","say":"o_baker_o"},{"k":"primm","n":"Primm","pos":[35.6107,-115.388],"chargers":[[35.6107,-115.388]],"card":"42 stalls · at the state line"},{"k":"jean","n":"Jean","pos":[35.7806,-115.3325],"chargers":[[35.7806,-115.3325]],"card":"64 stalls at Terrible’s"}],OPTPAD:35*6e4,
+ GAMES:[],
+ KICK:{minMi:0.4,maxOff:0.3,minMph:40},CLIP:{kick:()=>'k_out',close:()=>'x_out'},OFFFROM:62,OFFTO:0,
+ OVSKIP:['yermo','primm','jean'],NAVDEST:true,
+ RV2:true,CUEWITHIN:15,BORDER,STATES:[[35.7509,-115.492,"Nevada"],[35.6845,-115.5712,"California"]],OVBOT:52,
+ stops:[{"k":"la","t":"12:00","ap":"PM","name":"Leave West LA","note":"East on the 10. Dash says hello once we are on the freeway."},{"k":"cajon","t":"~1:35","ap":"PM","name":"Cajon Pass","note":"Freight trains, the San Andreas Fault and the climb to the high desert.","mi":83},{"k":"barstow","t":"~2:30","ap":"PM","name":"Barstow or Yermo","note":"Barstow Outlets (70 stalls, food), Barstow Main St (120 stalls) or EddieWorld in Yermo (22 stalls, candy).","g":["Charge option"],"mi":130},{"k":"baker","t":"~4:10","ap":"PM","name":"Baker","note":"96 stalls, food and the world’s tallest thermometer.","g":["Charge option"],"mi":192},{"k":"mtnpass","t":"~4:55","ap":"PM","name":"Mountain Pass · 4,730′","note":"Highest point of the trip. Sunset is about 4:30, so this is at dusk.","dark":1,"mi":226},{"k":"line","t":"~5:10","ap":"PM","name":"Nevada state line","note":"Primm. Chargers here and at Jean if we need them.","dark":1,"mi":242},{"k":"orleans","t":"~6:05","ap":"PM","name":"The Orleans","note":"The arrival time allows for one 35-minute charge stop.","dark":1}],
+ elev:[[0.0,102],[0.0214,138],[0.0427,203],[0.0641,331],[0.0855,394],[0.1068,308],[0.1282,453],[0.1496,787],[0.1709,1076],[0.1923,997],[0.2137,1178],[0.235,1693],[0.2564,2234],[0.2777,2986],[0.2991,4196],[0.3205,3524],[0.3418,2986],[0.3632,2874],[0.3846,3176],[0.4059,2920],[0.4273,2612],[0.4487,2441],[0.47,2077],[0.4914,1965],[0.5128,1926],[0.5341,1834],[0.5555,1759],[0.5769,1818],[0.5982,1785],[0.6196,1201],[0.641,1473],[0.6623,1221],[0.6837,922],[0.7051,1506],[0.7264,2602],[0.7478,3921],[0.7692,3734],[0.7905,4124],[0.8119,4508],[0.8332,2979],[0.8546,2608],[0.876,2622],[0.8973,2789],[0.9187,3048],[0.9401,3038],[0.9614,2490],[0.9828,2270],[1,2261]],batt:[],marks:[[0,"LA","West LA"],[0.2991,"Cajon","Cajon Pass"],[0.47,"Barstow","Barstow"],[0.6837,"Baker","Baker"],[1,"Vegas","Las Vegas"]],CHART:{max:5600,dark:0.748,top:[0.8119,'Mountain Pass 4,730′',4508],battLabels:[],battLow:null,lastBelow:true},
+ pins:{"la":["West LA","12:00 PM","East on the 10. Dash says hello once we are on the freeway."],"orleans":["The Orleans","~6:05 PM","The arrival time allows for one 35-minute charge stop."],"barstow":["Barstow","~2:30 PM","Barstow Outlets (70 stalls, food), Barstow Main St (120 stalls) or EddieWorld in Yermo (22 stalls, candy)."],"baker":["Baker","~4:10 PM","96 stalls, food and the world’s tallest thermometer."],"mtnpass":["Mountain Pass","~4:55 PM","Highest point of the trip. Sunset is about 4:30, so this is at dusk."]},
+ MAP:{bb:{n:36.55,s:33.8,w:-118.75,e:-114.85},lat:35,ky:.8,lab:{"la":["start",12,4],"orleans":["end",-12,4],"barstow":["start",12,16],"baker":["start",12,16],"mtnpass":["end",-12,-8]},big:[],pinsAt:[[34.8864,-117.0198,"barstow"],[35.2625,-116.0808,"baker"],[35.47,-115.544,"mtnpass"]],
+  /* background: only the real California-Nevada line (OpenStreetMap). No drawn terrain. */
+  art({MW,MH,mx,my,pp}){return `<rect width="${MW}" height="${MH}" fill="var(--map)"/><path d="M${pp(BORDER)}" fill="none" stroke="var(--mapink)" stroke-width="1.5" stroke-dasharray="7 5" opacity=".6"/><text x="${mx(-118.6)}" y="${my(35.75)}" font-size="15" font-weight="700" fill="var(--mapink)" opacity=".45" letter-spacing="4">CALIFORNIA</text><text x="${mx(-116.05)}" y="${my(36.3)}" font-size="15" font-weight="700" fill="var(--mapink)" opacity=".45" letter-spacing="4">NEVADA</text>`}},
+ PREP:["Charge to 100%, timed to finish just before we leave","Check tire pressures","Call The Orleans about its Tesla connectors","Water and snacks","Phone chargers","Test mode run-through (hold the GPS chip 3 seconds)"],GO:['Phone on the charger','Volume up','Voice mode set','Destination in the Tesla nav'],SPOTGROUPS:[['both',"Friday: West LA to Las Vegas"]],
+ NAMES,SHORT:NAMES,NAV:()=>NAV,SIGHTS:[{"k":"dtla_o","side":"LEFT side","t":"Downtown Los Angeles","l":"The Wilshire Grand is the tallest building in California","r":"both","lat":34.037,"lon":-118.275},{"k":"baldy_o","side":"LEFT side, look high","t":"Mt. Baldy","l":"10,064 ft, the highest point in LA County","r":"both","lat":34.072,"lon":-117.79},{"k":"fault_o","side":"Under us","t":"San Andreas Fault","l":"Two plates sliding past each other","r":"both","s5":1,"lat":34.27,"lon":-117.456},{"k":"cajon_o","side":"BOTH sides","t":"Cajon Pass","l":"Freight trains · Mormon Rocks on the left","r":"both","lat":34.3185,"lon":-117.4985},{"k":"river_o","side":"Under us","t":"Mojave River","l":"The upside-down river","r":"both","lat":34.54,"lon":-117.293},{"k":"calico_o","side":"LEFT side","t":"Calico","l":"Silver-mining ghost town from the 1880s","r":"both","s5":1,"lat":34.9551,"lon":-116.8635},{"k":"eddie_o","side":"RIGHT side","t":"EddieWorld","l":"A 65-foot ice cream sundae","r":"both","lat":34.9078,"lon":-116.8351},{"k":"zzyzx_o","side":"RIGHT side","t":"Zzyzx Road","l":"Last word in the dictionary · Soda Lake","r":"both","s5":1,"lat":35.1968,"lon":-116.1373},{"k":"thermo_o","side":"LEFT side","t":"World’s tallest thermometer","l":"134 ft, for 134°F in Death Valley","r":"both","s5":1,"lat":35.2665,"lon":-116.0728},{"k":"cima_o","side":"RIGHT side","t":"Cima Dome","l":"One of the biggest Joshua tree forests","r":"both","day":1,"lat":35.406,"lon":-115.79},{"k":"ivanpah_o","side":"LEFT side","t":"Ivanpah solar towers","l":"More than 170,000 mirrors","r":"both","day":1,"lat":35.53,"lon":-115.44},{"k":"line_o","side":"At the state line","t":"Nevada state line","l":"Las Vegas is about 40 miles past it","r":"both","stateline":true,"s5":1},{"k":"primm_o","side":"RIGHT side","t":"Desperado roller coaster","l":"One of the tallest in the world in 1994","r":"both","v":"primm","lat":35.58923,"lon":-115.39879},{"k":"magic_o","side":"RIGHT side","t":"Seven Magic Mountains","l":"Seven towers of painted boulders","r":"both","day":1,"lat":35.8383,"lon":-115.271},{"k":"glow_o","side":"Ahead","t":"The glow of Las Vegas","l":"Said to be the brightest spot on Earth from space","r":"both","night":1,"lat":35.93,"lon":-115.2},{"k":"strip_o","side":"BOTH sides","t":"The Strip and Allegiant Stadium","l":"Strip on the right · stadium on the left","r":"both","lat":36.085,"lon":-115.179}],
+ ELEV:[[34.0172,-118.4826,102],[34.0264,-118.461,167],[34.0317,-118.4269,161],[34.0299,-118.3925,138],[34.0337,-118.3606,105],[34.0355,-118.3258,194],[34.0367,-118.291,203],[34.0306,-118.2586,240],[34.0288,-118.2273,256],[34.0537,-118.2133,331],[34.0576,-118.1798,404],[34.0694,-118.1488,436],[34.0715,-118.1145,394],[34.0719,-118.0796,292],[34.0695,-118.0453,276],[34.0645,-118.0115,308],[34.068,-117.977,348],[34.0721,-117.9425,384],[34.072,-117.9076,453],[34.0717,-117.8727,532],[34.0684,-117.8388,909],[34.0657,-117.8056,787],[34.0721,-117.7727,846],[34.0788,-117.7401,984],[34.0817,-117.7058,1076],[34.0872,-117.6722,1165],[34.0856,-117.6377,1135],[34.0696,-117.6087,997],[34.0674,-117.5742,981],[34.0724,-117.5445,1043],[34.1002,-117.5389,1178],[34.1208,-117.5144,1309],[34.1412,-117.4897,1444],[34.1617,-117.465,1693],[34.1802,-117.4383,2005],[34.2018,-117.4158,2038],[34.2286,-117.4143,2234],[34.2484,-117.4398,2677],[34.2735,-117.4495,2854],[34.3005,-117.4587,2986],[34.3214,-117.4815,3307],[34.34,-117.4658,3852],[34.3541,-117.4381,4196],[34.3781,-117.419,3934],[34.4021,-117.3994,3714],[34.4264,-117.3804,3524],[34.4507,-117.3614,3311],[34.475,-117.3424,3130],[34.5005,-117.3258,2986],[34.5281,-117.316,2917],[34.5494,-117.2939,2704],[34.5735,-117.2749,2874],[34.597,-117.2546,2976],[34.6212,-117.2354,3160],[34.6458,-117.2168,3176],[34.6739,-117.2106,3199],[34.7013,-117.2052,2956],[34.7273,-117.1898,2920],[34.7503,-117.1686,2825],[34.7711,-117.1442,2690],[34.7915,-117.1192,2612],[34.813,-117.0965,2608],[34.8412,-117.0883,2398],[34.8688,-117.0786,2441],[34.8851,-117.0511,2280],[34.8858,-117.016,2310],[34.9012,-116.9874,2077],[34.9062,-116.9547,2300],[34.9013,-116.92,2060],[34.9028,-116.885,1965],[34.9075,-116.8502,1946],[34.9109,-116.8153,1923],[34.916,-116.7808,1926],[34.9231,-116.7466,1880],[34.9325,-116.7136,1854],[34.9468,-116.6829,1834],[34.9604,-116.6518,1808],[34.974,-116.6206,1788],[34.9876,-116.5895,1759],[35.001,-116.5582,1795],[35.0127,-116.5259,1916],[35.0244,-116.4936,1818],[35.0379,-116.4627,1723],[35.0558,-116.435,1690],[35.0738,-116.4073,1785],[35.0837,-116.3752,1660],[35.0876,-116.3402,1552],[35.0929,-116.3064,1201],[35.0999,-116.2726,1109],[35.114,-116.2423,1178],[35.1311,-116.2138,1473],[35.1542,-116.1925,1470],[35.1773,-116.1712,1335],[35.1951,-116.1449,1221],[35.2078,-116.1162,1142],[35.2338,-116.1008,974],[35.2577,-116.0819,922],[35.2754,-116.0539,1014],[35.2949,-116.0282,1221],[35.3125,-116.0001,1506],[35.3302,-115.972,1837],[35.3478,-115.9439,2238],[35.3654,-115.9158,2602],[35.3767,-115.8833,3068],[35.3869,-115.8501,3517],[35.3961,-115.8165,3921],[35.4055,-115.783,4062],[35.417,-115.7505,3862],[35.4284,-115.7179,3734],[35.4398,-115.6853,3701],[35.4513,-115.6527,3855],[35.4627,-115.6201,4124],[35.4737,-115.5873,4442],[35.4707,-115.5525,4682],[35.4679,-115.5172,4508],[35.4647,-115.4832,4101],[35.4699,-115.4519,3540],[35.4964,-115.4385,2979],[35.5238,-115.4268,2707],[35.5511,-115.4151,2612],[35.5784,-115.4034,2608],[35.6057,-115.3917,2605],[35.6339,-115.3846,2638],[35.6625,-115.3797,2622],[35.6909,-115.3734,2635],[35.7187,-115.3635,2684],[35.7463,-115.3532,2789],[35.7712,-115.335,2854],[35.796,-115.3168,2927],[35.8209,-115.2986,3048],[35.8426,-115.2752,3084],[35.8638,-115.2509,3107],[35.885,-115.2266,3038],[35.9094,-115.2077,2854],[35.9345,-115.1901,2674],[35.9621,-115.1816,2490],[35.991,-115.1806,2320],[36.0199,-115.1803,2277],[36.0488,-115.1806,2270],[36.0777,-115.1804,2202],[36.1009,-115.1871,2175],[36.1024,-115.2006,2261]],
+ TOWNS,SVCX,CCSEG:[],
+ TXT:{"roll":"Wheels roll Friday about noon","made":"We made it to Las Vegas!","madeSub":"Have a great weekend.","madeShort":"Made it to Las Vegas","origin":"West LA","dest":"Las Vegas","destShort":"Vegas","lineFrom":"California","mapBefore":"Fri noon","lineLabel":"Nevada","mapLabel":"Route map from West LA to Las Vegas","kickCard":"<small>Las Vegas weekend</small>Here we go!","closeCard":"<small>Almost there</small>Welcome to Las Vegas!","simStart":"Start · on the 10 east","simTop":"Mountain Pass"},FAKE:{alerts:[],msg:{},wxArea:'San Bernardino County',cc:null,snowAt:['cajon','mtnpass']},
+ html:{
+hero:`<div><h1>Las Vegas Weekend</h1><div class="tag">West LA → The Orleans · Friday</div></div>`,
+facts:`<div class="facts">
+    <div><b>Fri</b><span>Dec 4</span></div>
+    <div><b>12:00</b><span>wheels roll</span></div>
+    <div><b>~6:05</b><span>arrive</span></div>
+    <div><b>281</b><span>miles</span></div>
+  </div>`,
+trkl:`<div class="trkl"><span>West LA</span><span id="trkp">0% of the way</span><span>Las Vegas</span></div>`,
+decide:`<div class="card decide">
+    <h3>Charging is flexible</h3>
+    <p>Nothing is booked. Dash mentions each option about ten miles ahead and we decide on the road. The Tesla plans its own charging too.</p>
+    <ul class="phones"><li><span>Barstow</span><b>Outlets: 70 stalls, food, restrooms · Main St: 120 stalls</b></li><li><span>Yermo</span><b>EddieWorld: 22 stalls, restrooms, candy · Sunrise Canyon: 40 stalls</b></li><li><span>Baker</span><b>96 stalls · food · by the giant thermometer</b></li><li><span>Primm</span><b>42 stalls · at the state line</b></li><li><span>Jean</span><b>64 stalls at Terrible’s</b></li></ul>
+    <p class="fine">The Orleans is listed with 2 Tesla connectors (up to 8 kW) at the front desk, but that listing is unverified. If it isn’t there, the Otonomus Supercharger (5050 W Russell Rd, 20 stalls) is about a mile from the hotel.</p>
+  </div>`,
+outlook:`<h2>Good to know</h2>
+  <div class="wx">
+    <div><b>Sunset</b><span>About 4:30 PM, near Baker. Mountain Pass, the state line and the last hour are at dusk or in the dark.</span></div>
+    <div><b>Friday traffic</b><span>The 10 and the 15 are slow leaving LA on a Friday. The arrival time already allows for it.</span></div>
+    <div><b>In Las Vegas</b><span>The National Finals Rodeo is in town through Dec 12, so expect extra traffic near the Strip.</span></div>
+  </div>
+  <p class="fine">Times are estimates. The car’s trip planner will be more precise on the day.</p>`,
+maplegend:`<div class="maplegend"><span><i></i>Our route</span><span><i class="d"></i>State line</span></div>`,
+spotlead:`<p class="lead">What to look for, in order. Dash calls each one out as it comes up on the Drive screen.</p>`,
+spotgames:``,
+navtip:`<div class="tip"><b>One destination:</b> put The Orleans or home in the Tesla and let it plan the charging. The chargers listed here are the options Dash will mention.</div>`,
+hotel:``,
+numbers:`<h2>Good numbers to have</h2>
+  <div class="card"><ul class="phones">
+    <li><span>Tesla Roadside Assistance</span><b>877-798-3752</b></li>
+    <li><span>Caltrans road conditions</span><b>800-427-7623</b></li>
+    <li><span>Nevada road conditions</span><b>511</b></li>
+  </ul></div>
+  <div class="btns"><a class="btn o" href="https://quickmap.dot.ca.gov/">Caltrans QuickMap</a><a class="btn o" href="https://www.nvroads.com/">nvroads.com</a></div>`,
+footer:`<b>Have a great weekend!</b>`}},
+{id:'back',label:'Sun home',date:'2026-12-06',utcHours:-8,miles:275.2,LSKEY:'vegas-back',
+ KEYS:{start:'orleans',end:'la',last:'la'},END_R:0.4,WXEND:'la',
+ ...(()=>{const T=mk('2026-12-06');
+ const P=[[36.1024,-115.20062,"orleans"],[36.10187,-115.20062],[36.10189,-115.19924],[36.10083,-115.19929],[36.10098,-115.18651],[36.10053,-115.18151],[36.1,-115.18115],[36.0686,-115.18133],[36.00942,-115.18052],[35.95256,-115.18223],[35.94511,-115.18379],[35.93811,-115.18787],[35.89013,-115.22175],[35.88716,-115.22444],[35.82623,-115.29448],[35.82303,-115.2974],[35.74544,-115.35422],[35.68401,-115.3762],[35.61469,-115.38831],[35.52565,-115.42642],[35.52116,-115.42913],[35.51465,-115.432],[35.506,-115.43485],[35.47496,-115.44807],[35.47106,-115.45087],[35.46292,-115.46433],[35.46171,-115.46783],[35.46133,-115.47159],[35.46244,-115.47723],[35.46775,-115.48769],[35.47109,-115.50339],[35.47093,-115.50721],[35.46839,-115.51863],[35.46802,-115.52517],[35.4712,-115.55354],[35.47553,-115.57193],[35.47523,-115.5786],[35.47386,-115.58914],[35.40283,-115.79162],[35.39778,-115.8106],[35.39302,-115.83146],[35.3681,-115.91171],[35.36561,-115.9165],[35.28574,-116.0434],[35.28322,-116.04637],[35.27949,-116.04922],[35.27718,-116.05179],[35.25422,-116.088],[35.25011,-116.09171],[35.20311,-116.11941],[35.20016,-116.12214],[35.19833,-116.12524],[35.19727,-116.1288],[35.19482,-116.1498],[35.19325,-116.15417],[35.18563,-116.16393],[35.1309,-116.21464],[35.12202,-116.22919],[35.10256,-116.263],[35.10097,-116.26698],[35.1005,-116.26944],[35.09818,-116.29377],[35.08898,-116.31712],[35.08743,-116.32432],[35.08712,-116.32904],[35.08821,-116.33776],[35.08399,-116.37539],[35.08282,-116.3801],[35.07972,-116.38733],[35.07935,-116.39757],[35.07856,-116.4007],[35.03275,-116.47145],[35.00086,-116.55993],[34.94692,-116.68344],[34.92838,-116.72321],[34.91105,-116.8064],[34.91116,-116.82513],[34.90126,-116.8974],[34.90161,-116.92458],[34.90839,-116.9675],[34.9084,-116.97115],[34.90568,-116.98043],[34.90421,-116.98366],[34.88799,-117.00598],[34.88656,-117.00907],[34.88606,-117.01421],[34.88617,-117.04729],[34.88439,-117.05887],[34.88239,-117.06356],[34.86882,-117.07888],[34.86487,-117.08177],[34.8124,-117.09694],[34.8082,-117.09912],[34.80641,-117.10082],[34.7533,-117.16647],[34.72486,-117.19244],[34.72191,-117.19459],[34.68783,-117.21276],[34.68243,-117.21324],[34.67142,-117.21023],[34.66799,-117.21019],[34.64662,-117.2167],[34.62758,-117.23081],[34.58815,-117.26196],[34.56277,-117.28483],[34.55202,-117.29086],[34.5503,-117.29277],[34.54036,-117.30899],[34.53849,-117.31087],[34.52351,-117.31867],[34.5036,-117.32421],[34.47815,-117.34024],[34.39492,-117.40546],[34.37372,-117.42299],[34.36176,-117.43398],[34.35339,-117.44072],[34.3498,-117.44618],[34.3464,-117.45014],[34.34531,-117.45258],[34.34408,-117.45832],[34.34404,-117.46086],[34.34481,-117.46384],[34.34746,-117.46941],[34.34786,-117.47351],[34.34722,-117.47647],[34.34611,-117.47872],[34.34298,-117.48168],[34.33996,-117.48256],[34.32461,-117.48236],[34.31878,-117.48094],[34.31415,-117.47771],[34.30721,-117.46964],[34.30524,-117.46694],[34.30371,-117.4629],[34.30234,-117.46075],[34.29372,-117.45371],[34.2907,-117.45219],[34.28792,-117.45184],[34.28027,-117.45238],[34.27313,-117.44976],[34.26351,-117.44966],[34.25814,-117.45029],[34.25493,-117.44957],[34.25185,-117.44699],[34.24724,-117.43831],[34.24158,-117.43197],[34.22542,-117.41126],[34.22345,-117.41027],[34.22195,-117.41021],[34.20829,-117.41329],[34.20409,-117.41478],[34.19587,-117.41944],[34.19382,-117.42118],[34.18632,-117.43169],[34.1784,-117.44107],[34.17197,-117.4524],[34.1687,-117.45718],[34.10018,-117.53942],[34.09651,-117.54218],[34.09028,-117.54457],[34.07111,-117.54507],[34.06849,-117.54593],[34.06774,-117.54759],[34.06757,-117.55092],[34.06757,-117.57709],[34.0677,-117.59575],[34.06852,-117.60474],[34.07097,-117.61173],[34.08577,-117.63755],[34.08691,-117.64095],[34.08741,-117.64518],[34.08728,-117.68356],[34.08655,-117.68728],[34.08283,-117.69595],[34.08192,-117.70043],[34.0816,-117.73262],[34.08104,-117.73505],[34.07131,-117.75956],[34.07103,-117.76347],[34.07293,-117.77656],[34.07288,-117.78802],[34.07167,-117.79287],[34.06488,-117.80796],[34.06404,-117.81188],[34.06376,-117.81825],[34.06437,-117.82684],[34.06686,-117.83239],[34.06895,-117.83963],[34.06839,-117.84691],[34.06835,-117.8595],[34.07118,-117.86627],[34.07191,-117.87036],[34.07257,-117.94013],[34.07031,-117.9618],[34.06414,-118.00823],[34.06548,-118.01551],[34.06815,-118.02284],[34.06808,-118.03373],[34.06912,-118.04371],[34.07231,-118.05156],[34.07276,-118.05373],[34.07184,-118.14432],[34.06352,-118.16118],[34.06155,-118.16392],[34.06145,-118.1714],[34.05611,-118.18363],[34.05547,-118.18634],[34.0556,-118.19782],[34.05374,-118.20639],[34.05531,-118.21336],[34.05536,-118.21889],[34.05483,-118.22091],[34.05298,-118.2234],[34.05265,-118.22466],[34.05389,-118.23653],[34.05432,-118.23797],[34.05761,-118.24334],[34.06229,-118.24809],[34.06256,-118.24914],[34.05863,-118.25362],[34.05233,-118.25959],[34.04481,-118.27156],[34.04223,-118.27364],[34.03932,-118.27452],[34.03861,-118.27616],[34.03723,-118.28506],[34.03742,-118.31261],[34.03546,-118.3274],[34.03389,-118.36063],[34.03705,-118.37906],[34.03636,-118.38173],[34.02955,-118.39391],[34.02919,-118.39705],[34.02971,-118.40279,"la"]];
+ const sched={orleans:[T(8,30),T(8,30)],la:[T(13,15),T(13,15)]};
+ const CAJON=[34.349,-117.448],MTNPASS=[35.47,-115.544];
+ return {T,P,sched,ALT:[],PICO:null,LEGACY:null,BISHOP:null,CHARGE:{},DROP:P[P.length-1].slice(0,2),sunset:T(16,44),
+  ROUTES:{main:{key:'main',cueId:'c',pts:P,miles:275.2,sched,cues:[[36.085,-115.182,"I-15 south toward Los Angeles."],[34.07,-117.545,"Take I-10 west toward Los Angeles."]]}},
+  DRAW:{main:P},CUESHORT:{main:["I-15 south","I-10 west"]},CUEVOICE:false,
+  routeInit:(key,r,{project})=>({topA:project(r,MTNPASS,null).a,cajonA:project(r,CAJON,null).a}),
+  milestones:(key,r,topA)=>[{k:'line',a:r.lineA,t:"Welcome back to California!",l:"About 230 miles to go.",v:'m_ca_b'},{k:'half',a:r.endAlong*0.47,t:"Halfway home!",l:'About '+Math.round(r.endAlong*(1-0.47)*r.scale)+' miles to go.',v:'m_half_b'},
+   {k:'cajon',a:r.cajonA,t:"Cajon Summit",l:"Downhill to Los Angeles from here.",v:'m_cajon_b'},{k:'top',a:topA,t:"Mountain Pass · 4,730 ft",l:"The highest point of the trip.",v:'m_top_b'}],
+  /* the real state line where I-15 crosses it (OpenStreetMap), as a straight piece: true = Nevada side */
+  stateSide:(lat,lon)=>lat-(35.60723+(lon-(-115.39151))*(-0.78846))>0,
+  WXTIME:{vegas:T(8,30),mtnpass:T(9,25),baker:T(10,5),barstow:T(11,10),cajon:T(12,45),la:T(13,50)}}})(),
+ WXPTS:[["vegas",36.1024,-115.2009],["mtnpass",35.47,-115.544],["baker",35.2625,-116.0808],["barstow",34.8864,-117.0198],["cajon",34.349,-117.448],["la",34.0312,-118.427]],WXNAME:{"vegas":"Las Vegas","mtnpass":"Mountain Pass","baker":"Baker","barstow":"Barstow","cajon":"Cajon Pass","la":"West LA"},WXWATCH:['cajon','mtnpass'],
+ OPTIONS:[{"k":"jean","n":"Jean","pos":[35.7806,-115.3325],"chargers":[[35.7806,-115.3325]],"card":"64 stalls at Terrible’s","say":"o_jean_b"},{"k":"primm","n":"Primm","pos":[35.6107,-115.388],"chargers":[[35.6107,-115.388]],"card":"42 stalls · at the state line","say":"o_primm_b"},{"k":"baker","n":"Baker","pos":[35.2625,-116.0808],"chargers":[[35.2625,-116.0808]],"card":"96 stalls · food · by the giant thermometer","say":"o_baker_b"},{"k":"yermo","n":"Yermo","pos":[34.9195,-116.7692],"chargers":[[34.907,-116.8346],[34.9195,-116.7692]],"card":"EddieWorld: 22 stalls, restrooms, candy · Sunrise Canyon: 40 stalls","say":"o_yermo_b"},{"k":"barstow","n":"Barstow","pos":[34.8937,-117.0025],"chargers":[[34.8491,-117.0855],[34.8864,-117.0198],[34.8937,-117.0025]],"card":"Outlets: 70 stalls, food, restrooms · Main St: 120 stalls","say":"o_barstow_b"}],OPTPAD:35*6e4,
+ GAMES:[],
+ KICK:{minMi:1.25,maxOff:0.3,minMph:40},CLIP:{kick:()=>'k_back',close:()=>'x_back'},OFFFROM:0,OFFTO:210,
+ OVSKIP:['yermo','primm','jean'],NAVDEST:true,
+ RV2:true,CUEWITHIN:15,BORDER,STATES:[[35.7512,-115.4923,"Nevada"],[35.6847,-115.5715,"California"]],OVBOT:52,
+ stops:[{"k":"orleans","t":"Start","ap":"","name":"Leave The Orleans","note":"South on the 15 toward Los Angeles."},{"k":"line","t":"+0:40","ap":"","name":"California state line","note":"Jean and Primm are early top-up options. The farm inspection station is 7 miles past the line.","g":["Charge option"],"mi":39},{"k":"mtnpass","t":"+0:55","ap":"","name":"Mountain Pass · 4,730′","note":"Highest point of the trip.","mi":54},{"k":"baker","t":"+1:35","ap":"","name":"Baker","note":"96 stalls, food and the world’s tallest thermometer.","g":["Charge option"],"mi":89},{"k":"barstow","t":"+2:40","ap":"","name":"Yermo or Barstow","note":"EddieWorld in Yermo, then Barstow Main St and the Barstow Outlets. A good lunch stop.","g":["Charge option"],"mi":151},{"k":"cajon","t":"+4:15","ap":"","name":"Cajon Pass","note":"Down more than 2,000 ft toward Los Angeles.","mi":197},{"k":"la","t":"+5:20","ap":"","name":"West LA","note":"The arrival time allows for one 35-minute charge stop."}],
+ elev:[[0.0,2261],[0.0218,2270],[0.0436,2605],[0.0654,3153],[0.0872,2989],[0.109,2723],[0.1308,2631],[0.1526,2608],[0.1744,3307],[0.1962,4698],[0.218,3957],[0.2398,3799],[0.2616,3671],[0.2834,2395],[0.3052,1326],[0.3271,932],[0.3489,1299],[0.3707,1342],[0.3925,1450],[0.4143,1663],[0.4361,1870],[0.4579,1775],[0.4797,1847],[0.5015,1933],[0.5233,1975],[0.5451,2169],[0.5669,2392],[0.5887,2671],[0.6105,2959],[0.6323,3169],[0.6541,2769],[0.6759,3074],[0.6977,3632],[0.7195,4177],[0.7413,2946],[0.7631,2077],[0.7849,1568],[0.8067,1116],[0.8285,1070],[0.8503,1040],[0.8721,906],[0.8939,413],[0.9157,295],[0.9375,436],[0.9593,279],[0.9812,203],[1,138]],batt:[],marks:[[0,"Vegas","Las Vegas"],[0.3271,"Baker","Baker"],[0.5451,"Barstow","Barstow"],[0.7195,"Cajon","Cajon Pass"],[1,"LA","West LA"]],CHART:{max:5600,dark:1,top:[0.1962,'Mountain Pass 4,730′',4698],battLabels:[],battLow:null,lastBelow:true},
+ pins:{"orleans":["The Orleans","Start ","South on the 15 toward Los Angeles."],"la":["West LA","+5:20 ","The arrival time allows for one 35-minute charge stop."],"mtnpass":["Mountain Pass","+0:55 ","Highest point of the trip."],"baker":["Baker","+1:35 ","96 stalls, food and the world’s tallest thermometer."],"barstow":["Barstow","+2:40 ","EddieWorld in Yermo, then Barstow Main St and the Barstow Outlets. A good lunch stop."]},
+ MAP:{bb:{n:36.55,s:33.8,w:-118.75,e:-114.85},lat:35,ky:.8,lab:{"la":["start",12,4],"orleans":["end",-12,4],"barstow":["start",12,16],"baker":["start",12,16],"mtnpass":["end",-12,-8]},big:[],pinsAt:[[34.8864,-117.0198,"barstow"],[35.2625,-116.0808,"baker"],[35.47,-115.544,"mtnpass"]],
+  /* background: only the real California-Nevada line (OpenStreetMap). No drawn terrain. */
+  art({MW,MH,mx,my,pp}){return `<rect width="${MW}" height="${MH}" fill="var(--map)"/><path d="M${pp(BORDER)}" fill="none" stroke="var(--mapink)" stroke-width="1.5" stroke-dasharray="7 5" opacity=".6"/><text x="${mx(-118.6)}" y="${my(35.75)}" font-size="15" font-weight="700" fill="var(--mapink)" opacity=".45" letter-spacing="4">CALIFORNIA</text><text x="${mx(-116.05)}" y="${my(36.3)}" font-size="15" font-weight="700" fill="var(--mapink)" opacity=".45" letter-spacing="4">NEVADA</text>`}},
+ PREP:["Charge on Saturday (The Orleans or the Otonomus Supercharger), not Sunday morning","Check out and load the car","Water and snacks","Phone chargers"],GO:['Phone on the charger','Volume up','Voice mode set','Destination in the Tesla nav'],SPOTGROUPS:[['both',"Sunday: Las Vegas to West LA"]],
+ NAMES,SHORT:NAMES,NAV:()=>NAV,SIGHTS:[{"k":"strip_b","side":"LEFT side, behind us","t":"Goodbye, Las Vegas","l":"One last look at the Strip","r":"both","lat":36.062,"lon":-115.181},{"k":"magic_b","side":"LEFT side","t":"Seven Magic Mountains","l":"Meant to stay two years. Still here.","r":"both","s5":1,"day":1,"lat":35.8383,"lon":-115.271},{"k":"primm_b","side":"LEFT side","t":"Desperado roller coaster","l":"One of the tallest in the world in 1994","r":"both","v":"primm","lat":35.62548,"lon":-115.38643},{"k":"line_b","side":"At the state line","t":"California state line","l":"About 230 miles to home","r":"both","stateline":true,"s5":1},{"k":"ivanpah_b","side":"RIGHT side","t":"Ivanpah solar towers","l":"A glowing tower top means it is running","r":"both","day":1,"lat":35.55,"lon":-115.425},{"k":"ag_b","side":"Ahead","t":"Farm inspection station","l":"Every car slows down for it","r":"both","lat":35.5,"lon":-115.46},{"k":"cima_b","side":"LEFT side","t":"Cima Dome","l":"One of the biggest Joshua tree forests","r":"both","day":1,"lat":35.406,"lon":-115.79},{"k":"thermo_b","side":"RIGHT side","t":"World’s tallest thermometer","l":"134 ft, in Baker","r":"both","lat":35.2665,"lon":-116.0728},{"k":"zzyzx_b","side":"LEFT side","t":"Zzyzx Road","l":"Last word in the dictionary · Soda Lake","r":"both","lat":35.1968,"lon":-116.1373},{"k":"eddie_b","side":"LEFT side","t":"EddieWorld","l":"The giant ice cream sundae","r":"both","lat":34.9078,"lon":-116.8351},{"k":"calico_b","side":"RIGHT side","t":"Calico","l":"The letters on the hillside","r":"both","day":1,"lat":34.9551,"lon":-116.8635},{"k":"river_b","side":"Under us","t":"Mojave River","l":"The upside-down river again","r":"both","lat":34.54,"lon":-117.293},{"k":"cajon_b","side":"BOTH sides","t":"Cajon Pass","l":"Mormon Rocks on the right · the San Andreas Fault","r":"both","day":1,"lat":34.3185,"lon":-117.4985},{"k":"baldy_b","side":"RIGHT side, look high","t":"Mt. Baldy","l":"The highest point in LA County","r":"both","day":1,"lat":34.072,"lon":-117.79},{"k":"dtla_b","side":"Ahead","t":"Downtown Los Angeles","l":"Almost home","r":"both","lat":34.056,"lon":-118.215}],
+ ELEV:[[36.1024,-115.2006,2261],[36.0888,-115.1812,2182],[36.0599,-115.1812,2257],[36.031,-115.1808,2270],[36.0021,-115.1807,2280],[35.9732,-115.1816,2421],[35.9444,-115.1842,2605],[35.9191,-115.2013,2799],[35.894,-115.219,2979],[35.8719,-115.2419,3153],[35.8508,-115.2663,3094],[35.8296,-115.2906,3071],[35.8056,-115.3102,2989],[35.7807,-115.3284,2864],[35.7559,-115.3466,2822],[35.7293,-115.36,2723],[35.7016,-115.3699,2635],[35.6735,-115.378,2618],[35.6448,-115.383,2631],[35.6162,-115.388,2638],[35.5888,-115.3994,2605],[35.5615,-115.4111,2608],[35.5342,-115.4228,2654],[35.507,-115.4345,2845],[35.4797,-115.4461,3307],[35.4614,-115.4711,3940],[35.4711,-115.504,4380],[35.4696,-115.539,4698],[35.4755,-115.5736,4531],[35.4675,-115.6073,4242],[35.456,-115.6399,3957],[35.4446,-115.6725,3734],[35.4332,-115.7051,3708],[35.4217,-115.7377,3799],[35.4103,-115.7703,3970],[35.3997,-115.8033,4052],[35.3912,-115.8372,3671],[35.381,-115.8703,3225],[35.3707,-115.9034,2776],[35.3552,-115.9331,2395],[35.3375,-115.9611,1978],[35.3199,-115.9892,1627],[35.3022,-116.0173,1326],[35.2843,-116.0451,1079],[35.265,-116.071,925],[35.2445,-116.095,932],[35.2184,-116.1104,1093],[35.197,-116.1312,1155],[35.1866,-116.1627,1299],[35.1637,-116.1843,1411],[35.1406,-116.2056,1499],[35.1209,-116.2311,1342],[35.1043,-116.26,1089],[35.0981,-116.2939,1112],[35.0873,-116.3265,1450],[35.0856,-116.3615,1598],[35.0794,-116.3955,1821],[35.0633,-116.4242,1663],[35.0454,-116.4519,1736],[35.0293,-116.481,1778],[35.0177,-116.5133,1870],[35.006,-116.5456,1860],[34.9933,-116.5773,1749],[34.9797,-116.6084,1775],[34.9661,-116.6396,1795],[34.9525,-116.6707,1824],[34.9385,-116.7016,1847],[34.9263,-116.7333,1877],[34.9192,-116.7674,1890],[34.912,-116.8016,1933],[34.9096,-116.8366,1936],[34.9048,-116.8713,1959],[34.9014,-116.9062,1975],[34.9042,-116.9412,2254],[34.9071,-116.9757,2175],[34.8898,-117.0035,2169],[34.8861,-117.0374,2379],[34.8774,-117.0692,2356],[34.8526,-117.0853,2392],[34.8244,-117.0935,2503],[34.7996,-117.1092,2602],[34.7793,-117.1343,2671],[34.759,-117.1594,2756],[34.7367,-117.1816,2900],[34.7121,-117.1998,2959],[34.6855,-117.213,3074],[34.6572,-117.2135,3212],[34.6312,-117.2281,3169],[34.6069,-117.2471,3058],[34.5829,-117.2667,2884],[34.5593,-117.2868,2769],[34.5389,-117.3105,2894],[34.5117,-117.322,2963],[34.4853,-117.3357,3074],[34.4606,-117.354,3229],[34.4363,-117.373,3429],[34.4121,-117.392,3632],[34.3879,-117.4113,3835],[34.3644,-117.4316,4072],[34.3446,-117.4559,4177],[34.3383,-117.4825,3573],[34.3113,-117.4744,3124],[34.29,-117.4521,2946],[34.2614,-117.4499,2917],[34.24,-117.4299,2517],[34.2179,-117.4111,2077],[34.1918,-117.4241,1988],[34.173,-117.4505,1883],[34.1532,-117.4758,1568],[34.1327,-117.5004,1355],[34.1121,-117.5251,1247],[34.0891,-117.5446,1116],[34.0676,-117.5556,1004],[34.0677,-117.5905,1001],[34.0771,-117.6224,1070],[34.0874,-117.6538,1155],[34.0861,-117.6884,1145],[34.0817,-117.7223,1040],[34.0732,-117.7549,932],[34.0726,-117.7891,896],[34.064,-117.8216,906],[34.0684,-117.8552,712],[34.0721,-117.8892,486],[34.0724,-117.9241,413],[34.0706,-117.9589,358],[34.0661,-117.9934,312],[34.0681,-118.0272,295],[34.0727,-118.0611,262],[34.0723,-118.096,312],[34.072,-118.1309,436],[34.0625,-118.1626,371],[34.0556,-118.1954,358],[34.0531,-118.2287,279],[34.0562,-118.2559,423],[34.0379,-118.2808,223],[34.037,-118.3156,203],[34.0344,-118.3503,118],[34.035,-118.3842,115],[34.0297,-118.4028,138]],
+ TOWNS,SVCX,CCSEG:[],
+ TXT:{"roll":"Sunday: leave time not set","made":"We made it home!","madeSub":"Welcome back to Los Angeles.","madeShort":"Made it home","origin":"Las Vegas","dest":"West LA","lineFrom":"Nevada","mapBefore":"Sunday","lineLabel":"California","mapLabel":"Route map from Las Vegas to West LA","kickCard":"<small>Heading home</small>Here we go!","closeCard":"<small>Almost home</small>Welcome back!","simStart":"Start · on the 15 south","simTop":"Mountain Pass","rollSub":"Times below count from when we leave","tbd":"5h 20m"},FAKE:{alerts:[],msg:{},wxArea:'San Bernardino County',cc:null,snowAt:['cajon','mtnpass']},
+ html:{
+hero:`<div><h1>Las Vegas Weekend</h1><div class="tag">The Orleans → West LA · Sunday</div></div>`,
+facts:`<div class="facts">
+    <div><b>Sun</b><span>Dec 6</span></div>
+    <div><b>Not set</b><span>leave time</span></div>
+    <div><b>~5h 20m</b><span>with one charge</span></div>
+    <div><b>275</b><span>miles</span></div>
+  </div>`,
+trkl:`<div class="trkl"><span>Las Vegas</span><span id="trkp">0% of the way</span><span>West LA</span></div>`,
+decide:`<div class="card decide">
+    <h3>Charging is flexible</h3>
+    <p>Nothing is booked. Dash mentions each option about ten miles ahead and we decide on the road. The Tesla plans its own charging too.</p>
+    <ul class="phones"><li><span>Jean</span><b>64 stalls at Terrible’s</b></li><li><span>Primm</span><b>42 stalls · at the state line</b></li><li><span>Baker</span><b>96 stalls · food · by the giant thermometer</b></li><li><span>Yermo</span><b>EddieWorld: 22 stalls, restrooms, candy · Sunrise Canyon: 40 stalls</b></li><li><span>Barstow</span><b>Outlets: 70 stalls, food, restrooms · Main St: 120 stalls</b></li></ul>
+    <p class="fine">The Orleans is listed with 2 Tesla connectors (up to 8 kW) at the front desk, but that listing is unverified. If it isn’t there, the Otonomus Supercharger (5050 W Russell Rd, 20 stalls) is about a mile from the hotel.</p>
+  </div>`,
+outlook:`<h2>Good to know</h2>
+  <div class="wx">
+    <div><b>Sunday traffic</b><span>Southbound I-15 backs up from Primm on Sunday afternoons. Leaving before about 9:30 AM or after about 5:45 PM avoids most of it.</span></div>
+    <div><b>Inspection station</b><span>California’s farm inspection station is on I-15 about 7 miles past the state line. Every car slows down for it.</span></div>
+    <div><b>Daylight</b><span>Sunset is about 4:45 PM. In daylight, Seven Magic Mountains and the Ivanpah towers are visible this time. After dark, Dash skips the sights that need daylight.</span></div>
+  </div>
+  <p class="fine">Times are estimates. The car’s trip planner will be more precise on the day.</p>`,
+maplegend:`<div class="maplegend"><span><i></i>Our route</span><span><i class="d"></i>State line</span></div>`,
+spotlead:`<p class="lead">What to look for, in order. Dash calls each one out as it comes up on the Drive screen.</p>`,
+spotgames:``,
+navtip:`<div class="tip"><b>One destination:</b> put The Orleans or home in the Tesla and let it plan the charging. The chargers listed here are the options Dash will mention.</div>`,
+hotel:``,
+numbers:`<h2>Good numbers to have</h2>
+  <div class="card"><ul class="phones">
+    <li><span>Tesla Roadside Assistance</span><b>877-798-3752</b></li>
+    <li><span>Caltrans road conditions</span><b>800-427-7623</b></li>
+    <li><span>Nevada road conditions</span><b>511</b></li>
+  </ul></div>
+  <div class="btns"><a class="btn o" href="https://quickmap.dot.ca.gov/">Caltrans QuickMap</a><a class="btn o" href="https://www.nvroads.com/">nvroads.com</a></div>`,
+footer:`<b>Welcome home!</b>`}}
+]};
+})();
+/* Runs after the trip files and before the engine: picks the active trip and leg, and loads that trip's voice pack. */
+(()=>{
+const raw=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(_){return d}};
+const TRIPS=window.DASH_TRIPS;
+const dayOf=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const order=()=>Object.values(TRIPS).sort((a,b)=>a.legs[0].date<b.legs[0].date?-1:1);
+/* Auto: the trip happening now or coming up next, else the most recent one. Same idea for the legs of a trip. */
+const autoTrip=()=>{const today=dayOf(Date.now()),all=order();return (all.find(t=>t.legs[t.legs.length-1].date>=today)||all[all.length-1]).id};
+const autoLeg=t=>{const today=dayOf(Date.now());return (t.legs.find(l=>l.date>=today)||t.legs[t.legs.length-1]).id};
+function pick(){const tp=raw('dash-trip','auto'),trip=TRIPS[tp]||TRIPS[autoTrip()];
+ const lp=raw('dash-leg-'+trip.id,'auto'),leg=trip.legs.find(l=>l.id===lp)||trip.legs.find(l=>l.id===autoLeg(trip));
+ return{trip,leg,tripPick:TRIPS[tp]?tp:'auto',legPick:trip.legs.some(l=>l.id===lp)?lp:'auto'}}
+const A=pick();A.pick=pick;A.order=order;window.DASH_ACTIVE=A;
+const v=(window.DASH_VOICEV||{})[A.trip.voice]||'';
+document.write('<script src="voice-'+A.trip.voice+'.js?v='+v+'"><\/script>');
 })();
 </script>
 <script>
@@ -950,22 +1141,25 @@ return {id:'reno',name:'Thanksgiving Road Trip 2026',date:DATE,utcHours:-8,T,mil
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* the active trip: everything trip-specific (data, words, page sections) comes from its file in src/trips/ */
-const TRIP=window.DASH_TRIPS.reno;
+const ACTIVE=window.DASH_ACTIVE,TRIP_=ACTIVE.trip,TRIP=ACTIVE.leg;   /* TRIP is the leg being driven; TRIP_ is the whole trip */
 document.querySelectorAll('template[data-slot]').forEach(el=>{el.outerHTML=TRIP.html[el.dataset.slot]||''});
-const T=TRIP.T;
 const fmt=ms=>{const d=new Date(ms);let h=((d.getUTCHours()+24+TRIP.utcHours)%24),m=d.getUTCMinutes();const ap=h>=12?'PM':'AM';h=h%12||12;return `${h}:${String(m).padStart(2,'0')} ${ap}`};
 const dur=ms=>{const m=Math.max(0,Math.round(ms/6e4)),h=Math.floor(m/60);return h?`${h} hr ${m%60} min`:`${m} min`};
 
 /* ---------- trip data ---------- */
-const {P,ALT,sched,stops,elev,batt,marks,CHART,pins,PREP,GO,PICO,DROP,LEGACY,BISHOP,CHARGE,NAMES,ROUTES,SIGHTS,WXPTS,WXNAME,WXTIME,GC,GB,G3,ELEV,TOWNS,SVCX,CUESHORT,SHORT,CCSEG,TXT}=TRIP;
+const {P,ALT,sched,stops,elev,batt,marks,CHART,pins,PREP,GO,PICO,DROP,LEGACY,BISHOP,CHARGE,NAMES,ROUTES,SIGHTS,WXPTS,WXNAME,WXTIME,ELEV,TOWNS,SVCX,CUESHORT,SHORT,CCSEG,TXT}=TRIP;
+const K0=TRIP.KEYS.start,KE=TRIP.KEYS.end,KL=TRIP.KEYS.last;   /* stop keys: start, arrival, final stop */
+const RENO=TRIP.RENO===true;   /* logic written for the Reno trip only (Bishop decision, wrong-way alerts, chain controls, its games) */
+/* saved state that belongs to one trip leg gets its own storage keys */
+const NS=TRIP.LSKEY?':'+TRIP.LSKEY:'',TKEYS=new Set(['dash-prep','dash-offset','dash-mile','dash-om','dash-go','dash-kick','dash-close','dash-elev2','dash-cc']),lsk=k=>TKEYS.has(k)?k+NS:k;
 const R=6371/1.609,rad=Math.PI/180;
 const hav=(a,b)=>{const dl=(b[0]-a[0])*rad,dn=(b[1]-a[1])*rad,x=Math.sin(dl/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
 const cum=[0];for(let i=1;i<P.length;i++)cum.push(cum[i-1]+hav(P[i-1],P[i]));
-const hk=P.findIndex(p=>p[2]==='hawkshead');const scale=TRIP.miles/cum[hk];
+const hk=P.findIndex(p=>p[2]===KE);const scale=TRIP.miles/cum[hk];
 /* position at time t: returns {i,f,mi} */
 const keys=P.map((p,i)=>[p[2],i]).filter(k=>k[0]);
 function where(t){
- if(t<=sched.la[1])return{d:0,state:'before'};
+ if(t<=sched[K0][1])return{d:0,state:'before'};
  for(let k=0;k<keys.length;k++){const [key,i]=keys[k];const [a,dep]=sched[key];
   if(t>=a&&t<=dep)return{d:cum[i],at:key,state:'stopped'};
   const nx=keys[k+1];if(!nx)break;const [nk,j]=nx;const na=sched[nk][0];
@@ -990,10 +1184,10 @@ function status(){
  $('trk').style.width=pct+'%';$('trkp').textContent=w.state==='before'?'Not started':`${pct}% of the way`;
  document.querySelectorAll('.st').forEach(r=>r.classList.remove('past','next'));
  let html;
- if(w.state==='before'){html=`${esc(TXT.roll)}<small>${dur(sched.la[1]-now).replace(/(\d+) hr/,(m,h)=>h>=24?`${Math.floor(h/24)} day${h>=48?'s':''} ${h%24} hr`:m)} to go</small>`}
- else if(w.state==='done'||now>sched.hawkshead[0]){html=esc(TXT.made)+'<small>'+esc(TXT.madeSub)+'</small>';document.querySelectorAll('.st').forEach(r=>{if(r.dataset.k!=='legacy'||now>sched.legacy[0])r.classList.add('past')})}
+ if(w.state==='before'){html=`${esc(TXT.roll)}<small>${TXT.rollSub?esc(TXT.rollSub):dur(sched[K0][1]-now).replace(/(\d+) hr/,(m,h)=>h>=24?`${Math.floor(h/24)} day${h>=48?'s':''} ${h%24} hr`:m)+' to go'}</small>`}
+ else if(w.state==='done'||now>sched[KE][0]){html=esc(TXT.made)+'<small>'+esc(TXT.madeSub)+'</small>';document.querySelectorAll('.st').forEach(r=>{if(r.dataset.k!==KL||now>sched[KL][0])r.classList.add('past')})}
  else{const nextK=w.state==='stopped'?w.at:w.next;const ni=stops.findIndex(s=>s.k===nextK);
-  document.querySelectorAll('.st').forEach(r=>{const i=stops.findIndex(s=>s.k===r.dataset.k);if(i<ni)r.classList.add('past');if(i===ni)r.classList.add(w.state==='stopped'?'next':'next')});
+  document.querySelectorAll('.st').forEach(r=>{const i=stops.findIndex(s=>s.k===r.dataset.k),mi=stops[i].mi;if(mi!=null?w.d*scale>mi:i<ni)r.classList.add('past');if(i===ni)r.classList.add(w.state==='stopped'?'next':'next')});
   const s=stops[ni];html=w.state==='stopped'?`Now: ${esc(s.name)}<small>Back on the road about ${fmt(sched[w.at][1])}</small>`:`Next: ${esc(s.name)}<small>Planned for ${fmt(sched[nextK][0])}, about ${dur(sched[nextK][0]-now)} away</small>`}
  el.innerHTML=html;drawMapCar();
 }
@@ -1001,8 +1195,8 @@ const nope=['Nope!','Not yet!','Nope, keep looking out the window!','Getting clo
 $('ayt').addEventListener('click',()=>{
  const now=Date.now(),w=where(now),b=$('bubble');let h;
  if(w.state==='before')h=`<b>Not even close!</b>We haven’t left yet. ${esc(TXT.roll)}.`;
- else if(now>=sched.hawkshead[0])h=`<b>YES!</b>We’re here. Go hug somebody.`;
- else{const left=Math.round((total-w.d)*scale),tl=sched.hawkshead[0]-now,pct=w.d/total;
+ else if(now>=sched[KE][0])h=`<b>YES!</b>We’re here. Go hug somebody.`;
+ else{const left=Math.round((total-w.d)*scale),tl=sched[KE][0]-now,pct=w.d/total;
   const word=pct>.85?nope[4]:pct>.6?nope[3]:nope[Math.floor(Math.random()*3)];
   const ns=stops.find(s=>s.k===(w.state==='stopped'?w.at:w.next));
   h=`<b>${word}</b>About ${left} miles and ${dur(tl)} to go.${ns?` Next up: ${esc(ns.name)}.`:''}`}
@@ -1014,7 +1208,7 @@ const chart=$('chart');
 function drawChart(){
  const W=chart.clientWidth,H=chart.clientHeight;if(!W)return;
  const L=10,Rr=10,sm=W<520,x=f=>L+f*(W-L-Rr),fs=sm?13:14;
- const eTop=30,eBot=H*.52,bTop=H*.64,bBot=H-8;
+ const eTop=30,eBot=batt.length?H*.52:H-34,bTop=H*.64,bBot=H-8;
  const ey=v=>eBot-(v/CHART.max)*(eBot-eTop),by=v=>bBot-(v/100)*(bBot-bTop);
  const ep=elev.map(([f,v])=>`${x(f).toFixed(1)},${ey(v).toFixed(1)}`).join(' L'),bp=batt.map(([f,v])=>`${x(f).toFixed(1)},${by(v).toFixed(1)}`).join(' L');
  const dk=x(CHART.dark);let s=`<defs><linearGradient id="eg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8e9196" stop-opacity=".45"/><stop offset="1" stop-color="#8e9196" stop-opacity=".03"/></linearGradient></defs>`;
@@ -1022,15 +1216,17 @@ function drawChart(){
  s+=`<path d="M${ep} L${x(1)},${eBot} L${x(0)},${eBot}Z" fill="url(#eg)"/><path d="M${ep}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/><line x1="${x(0)}" x2="${x(1)}" y1="${eBot}" y2="${eBot}" stroke="currentColor" opacity=".2"/>`;
  s+=`<text x="${x(CHART.top[0])}" y="18" text-anchor="middle" font-size="${fs}" font-weight="700" fill="currentColor">${esc(CHART.top[1])}</text><circle cx="${x(CHART.top[0])}" cy="${ey(CHART.top[2])}" r="5.5" fill="#3e6ae1" stroke="var(--card)" stroke-width="1.5"/>`;
  marks.forEach(([f,a,b],i)=>{const last=i===marks.length-1,cy=ey((elev.find(e=>e[0]===f)||[0,4000])[1]),anc=i===0?'start':last?'end':'middle';
-  s+=`<circle cx="${x(f)}" cy="${cy}" r="4.5" fill="var(--ink)"/><text x="${x(f)}" y="${last?cy-11:eBot+19}" text-anchor="${anc}" font-size="${fs}" font-weight="600" fill="currentColor" opacity=".8">${sm?a:b}</text>`});
+  s+=`<circle cx="${x(f)}" cy="${cy}" r="4.5" fill="var(--ink)"/><text x="${x(f)}" y="${last&&!CHART.lastBelow?cy-11:eBot+19}" text-anchor="${anc}" font-size="${fs}" font-weight="600" fill="currentColor" opacity=".8">${sm?a:b}</text>`});
+ if(batt.length){
  s+=`<line x1="${x(0)}" x2="${x(1)}" y1="${by(20)}" y2="${by(20)}" stroke="#e82127" stroke-dasharray="4 4" opacity=".5"/>`;
  s+=`<path d="M${bp} L${x(1)},${bBot} L${x(0)},${bBot}Z" fill="#22a35a" opacity=".13"/><path d="M${bp}" fill="none" stroke="#22a35a" stroke-width="3" stroke-linejoin="round"/>`;
  CHART.battLabels.forEach(([f,v])=>s+=`<text x="${x(f)}" y="${by(v)-8}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#22a35a">${v}%</text>`);
- s+=`<text x="${x(CHART.battLow[0])}" y="${by(CHART.battLow[1])+17}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#22a35a">${CHART.battLow[1]}%</text>`;
+ s+=`<text x="${x(CHART.battLow[0])}" y="${by(CHART.battLow[1])+17}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#22a35a">${CHART.battLow[1]}%</text>`;}
  const nw=where(Date.now());if(nw.state!=='before'&&nw.state!=='done'){const f=nw.d/total;s+=`<line x1="${x(f)}" x2="${x(f)}" y1="26" y2="${bBot}" stroke="#3e6ae1" stroke-width="3"/><text x="${x(f)}" y="${bBot+0}" font-size="12" font-weight="700" fill="#3e6ae1" text-anchor="middle" dy="-4">now</text>`}
  chart.innerHTML=s;
 }
 const roChart=new ResizeObserver(drawChart);roChart.observe(chart);
+if(!batt.length){const l=document.querySelector('#v-trip .legend span:nth-child(2)');if(l)l.remove()}
 
 /* ---------- map ---------- */
 const map=$('map');map.setAttribute('aria-label',TXT.mapLabel);
@@ -1045,7 +1241,7 @@ function buildMap(){
  let s=TRIP.MAP.art({MW,MH,mx,my,pp,ell});
  s+=`<path d="M${pp(P)}" fill="none" stroke="#1d3f9e" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" opacity=".55"/><path d="M${pp(P)}" fill="none" stroke="#3e6ae1" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`;
  const lab=TRIP.MAP.lab;
- P.forEach(p=>{if(!p[2])return;const k=p[2],X=mx(p[1]),Y=my(p[0]),[anc,dx,dy]=lab[k],big=TRIP.MAP.big.includes(k);
+ P.filter(p=>p[2]).concat(TRIP.MAP.pinsAt||[]).forEach(p=>{const k=p[2],X=mx(p[1]),Y=my(p[0]),[anc,dx,dy]=lab[k],big=TRIP.MAP.big.includes(k);
   s+=`<g class="pin" data-k="${k}" tabindex="0" role="button" aria-label="${esc(pins[k][0])}"><circle cx="${X}" cy="${Y}" r="16" fill="transparent"/><circle cx="${X}" cy="${Y}" r="${big?7.5:6}" fill="${big?'#e82127':'var(--card)'}" stroke="${big?'#fff':'var(--ink)'}" stroke-width="${big?2.5:2.2}"/><text x="${X+dx}" y="${Y+dy}" text-anchor="${anc}" font-size="13" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--map)" stroke-width="4">${esc(pins[k][0])}</text></g>`});
  mapBase=s;drawMapCar();
 }
@@ -1060,8 +1256,8 @@ function showPin(k){const [n,t,d]=pins[k],c=$('mapcard');c.innerHTML=`<div class
 buildMap();
 
 /* ---------- checklists ---------- */
-const load=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]')}catch(_){return[]}};
-const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}};
+const load=k=>{try{return JSON.parse(localStorage.getItem(lsk(k))||'[]')}catch(_){return[]}};
+const save=(k,v)=>{try{localStorage.setItem(lsk(k),JSON.stringify(v))}catch(_){}};
 const tick='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function checklist(el,key,items,onchg){
  const on=new Set(load(key));
@@ -1084,10 +1280,10 @@ drawPlates();
 /* ---------- nav ---------- */
 const gm=q=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q),am=q=>'https://maps.apple.com/?daddr='+encodeURIComponent(q)+'&dirflg=d';
 let nav=[];
-function drawNav(){const B=BISHOP[bishopKey()];
+function drawNav(){const B=BISHOP?BISHOP[bishopKey()]:null;
  nav=TRIP.NAV(B);
  $('ns').innerHTML=nav.map(n=>`<li class="${n[2]?'k':''}"><div><b>${esc(n[0])}</b><em>${esc(n[1])}</em><div class="btns"><button class="btn o" data-copy="${esc(n[0])}">Copy</button><a class="btn o" href="${am(n[3])}">Apple</a><a class="btn o" href="${gm(n[3])}">Google</a></div></div></li>`).join('');
- const pts=nav.map(n=>n[3]);
+ const pts=nav.filter(n=>!TRIP.NAVDEST||n[2]).map(n=>n[3]);
  $('gmall').href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(pts[pts.length-1])+'&waypoints='+encodeURIComponent(pts.slice(0,-1).join('|'));
  $('copyall').textContent=`Copy all ${nav.length} stops`}
 async function copy(btn,text,label){try{await navigator.clipboard.writeText(text);btn.textContent='Copied!'}catch(_){btn.textContent='Copy didn’t work'}setTimeout(()=>btn.textContent=label,1700)}
@@ -1097,19 +1293,20 @@ $('copyall').addEventListener('click',e=>copy(e.currentTarget,nav.map((n,i)=>`${
 
 /* ================= DRIVE SCREEN ================= */
 const D={};
-const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(_){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}};
+const LS={get:(k,d)=>{try{const v=localStorage.getItem(lsk(k));return v===null?d:JSON.parse(v)}catch(_){return d}},set:(k,v)=>{try{localStorage.setItem(lsk(k),JSON.stringify(v))}catch(_){}}};
 /* clock: real time, or the simulated clock in test mode */
 const NOW=()=>D.sim&&D.sim.on?D.sim.t:Date.now();
 D.bishop=LS.get('dash-bishop','auto');
-const bishopKey=()=>D.bishop==='auto'?(D.route==='395'?'rockingw':'lot13'):D.bishop;
+const bishopKey=()=>D.bishop==='auto'?(D.route==='395'?'rockingw':'lot13'):D.bishop;   /* Reno only */
 const chPos=k=>k==='bishop'?BISHOP[bishopKey()].pos:CHARGE[k].pos;
+const chOK=k=>{const o=TRIP.CHONLY&&TRIP.CHONLY[R_().key];return !o||o.includes(k)};   /* is this planned charger used on the current route? */
 const bi=P.findIndex(p=>p[2]==='bishop');
 const mpd=(a,b)=>{const x=(b[1]-a[1])*Math.cos((a[0]+b[0])/2*rad)*69.17,y=(b[0]-a[0])*69.17;return Math.hypot(x,y)};
 function prep(r){
  r.cum=[0];for(let i=1;i<r.pts.length;i++)r.cum.push(r.cum[i-1]+mpd(r.pts[i-1],r.pts[i]));
  r.keys=r.pts.map((p,i)=>[p[2],i]).filter(k=>k[0]&&r.sched[k[0]]);
- const hi=r.pts.findIndex(p=>p[2]==='hawkshead');r.scale=r.miles/r.cum[hi];r.endAlong=r.cum[hi];
- r.cueA=r.cues.map((c,i)=>({a:project(r,[c[0],c[1]],null).a,t:c[2],id:(r.key==='bypass'?'b':'r')+i}));
+ const hi=r.pts.findIndex(p=>p[2]===KE);r.scale=r.miles/r.cum[hi];r.endAlong=r.cum[hi];
+ r.cueA=r.cues.map((c,i)=>({a:project(r,[c[0],c[1]],null).a,t:c[2],id:(r.cueId||r.key[0])+i}));
 }
 function project(r,pt,hint){
  let best={d:1e9,a:0};
@@ -1124,9 +1321,9 @@ function project(r,pt,hint){
  if(hint!=null&&best.d>15)return project(r,pt,null);
  return best;
 }
-prep(ROUTES.bypass);prep(ROUTES.r395);
+const RK=Object.keys(ROUTES);for(const k of RK)prep(ROUTES[k]);
 D.route=LS.get('dash-route','bypass');D.theme=LS.get('dash-theme','night')==='day'?'day':'night';D.offset=LS.get('dash-offset',0);
-const R_=()=>D.route==='395'?ROUTES.r395:ROUTES.bypass;
+const R_=()=>ROUTES[TRIP.routeKey?TRIP.routeKey(D.route):RK[0]];
 /* theme: Auto follows the clock (sunset in Reno is about 4:40 PM) */
 function applyTheme(){const d=new Date(NOW()),h=d.getHours()+d.getMinutes()/60;const night=D.theme!=='day';
  document.documentElement.setAttribute('data-theme',night?'dark':'light');
@@ -1134,7 +1331,7 @@ function applyTheme(){const d=new Date(NOW()),h=d.getHours()+d.getMinutes()/60;c
 $('dtheme').addEventListener('click',()=>{D.theme=D.theme==='night'?'day':'night';LS.set('dash-theme',D.theme);applyTheme();wake()});
 document.querySelectorAll('[data-rt]').forEach(b=>b.addEventListener('click',()=>{D.route=b.dataset.rt;LS.set('dash-route',D.route);D.lastA=null;drawBishop();dtick()}));
 function planAlong(r,t){
- const ks=r.keys;if(t<=r.sched.la[1])return{a:0,state:'before'};
+ const ks=r.keys;if(t<=r.sched[K0][1])return{a:0,state:'before'};
  for(let k=0;k<ks.length;k++){const [key,i]=ks[k],[ar,dp]=r.sched[key];
   if(t>=ar&&t<=dp)return{a:r.cum[i],state:'at',at:key};
   const nx=ks[k+1];if(!nx)break;const na=r.sched[nx[0]][0];
@@ -1142,7 +1339,7 @@ function planAlong(r,t){
  return{a:r.cum[r.pts.length-1],state:'done'};
 }
 /* time at which the plan reaches road position a (for test-mode jumps) */
-function timeAt(r,a){let lo=r.sched.la[1],hi=r.sched.legacy[0];for(let j=0;j<40;j++){const m=(lo+hi)/2;if(planAlong(r,m).a<a)lo=m;else hi=m}return Math.round(hi)}
+function timeAt(r,a){let lo=r.sched[K0][1],hi=r.sched[KL][0];for(let j=0;j<40;j++){const m=(lo+hi)/2;if(planAlong(r,m).a<a)lo=m;else hi=m}return Math.round(hi)}
 function pointAlongR(r,a){for(let i=1;i<r.pts.length;i++){if(a<=r.cum[i]){const f=(a-r.cum[i-1])/((r.cum[i]-r.cum[i-1])||1);return[r.pts[i-1][0]+f*(r.pts[i][0]-r.pts[i-1][0]),r.pts[i-1][1]+f*(r.pts[i][1]-r.pts[i-1][1])]}}return r.pts[r.pts.length-1].slice(0,2)}
 /* GPS */
 D.fix=null;D.gps='off';D.stillSince=null;D.lastFast=0;
@@ -1164,7 +1361,7 @@ document.addEventListener('click',wake,{once:true});
 $('dlate').addEventListener('click',()=>{D.offset+=15*6e4;LS.set('dash-offset',D.offset);dtick()});
 $('dreset').addEventListener('click',()=>{D.offset=0;LS.set('dash-offset',0);dtick()});
 $('dhere').addEventListener('click',()=>{const r=R_(),now=NOW(),p=planAlong(r,now-D.offset);
- const nk=r.keys.find(([k,i])=>r.cum[i]>p.a+0.01&&(CHARGE[k]||k==='hawkshead'||k==='legacy'));
+ const nk=r.keys.find(([k,i])=>r.cum[i]>p.a+0.01&&(CHARGE[k]||k===KE||k===KL));
  if(nk){D.offset=now-r.sched[nk[0]][0];LS.set('dash-offset',D.offset);}dtick()});
 const sunset=TRIP.sunset;
 const isTripDay=()=>{const d=new Date(NOW()),[y,m,dd]=TRIP.date.split('-').map(Number);return d.getFullYear()===y&&d.getMonth()===m-1&&d.getDate()===dd};
@@ -1173,10 +1370,11 @@ function mins(ms){const m=Math.max(0,Math.round(ms/6e4)),h=Math.floor(m/60);retu
 
 const nvSide=TRIP.stateSide;
 function lineAlong(r){for(let i=1;i<r.pts.length;i++){const A=r.pts[i-1],B=r.pts[i];if(nvSide(A[0],A[1])!==nvSide(B[0],B[1])){let lo=0,hi=1;for(let j=0;j<30;j++){const m=(lo+hi)/2,la=A[0]+m*(B[0]-A[0]),lo2=A[1]+m*(B[1]-A[1]);if(nvSide(la,lo2)===nvSide(A[0],A[1]))lo=m;else hi=m}return r.cum[i-1]+lo*(r.cum[i]-r.cum[i-1])}}return null}
-for(const key of ['bypass','r395']){const r=ROUTES[key];r.lineA=lineAlong(r);
+for(const key of RK){const r=ROUTES[key];r.lineA=lineAlong(r);
  r.sights=SIGHTS.filter(s=>s.r==='both'||s.r===key).map(s=>({...s,a:s.stateline?r.lineA:project(r,[s.lat,s.lon],null).a})).filter(s=>s.a!=null).sort((x,y)=>x.a-y.a);
- r.bentonA=key==='bypass'?project(r,TRIP.BENTON,null).a:null;
- const topA=key==='bypass'?r.cum[P.findIndex(p=>p[2]==='pass')]:project(r,TRIP.TOP395,null).a;r.topA=topA;
+ r.bentonA=null;r.topA=null;Object.assign(r,TRIP.routeInit?TRIP.routeInit(key,r,{project,P}):{});const topA=r.topA;
+ r.opts=(TRIP.OPTIONS||[]).filter(o=>!o.r||o.r===key).map(o=>({...o,a:project(r,o.pos,null).a})).sort((x,y)=>x.a-y.a);
+ r.games=(TRIP.GAMES||[]).filter(g=>!g.r||g.r===key).map(g=>({...g,a:project(r,g.pos,null).a}));
  r.miles_=TRIP.milestones(key,r,topA);}
 D.mile=LS.get('dash-mile',{});D.prevA=null;
 
@@ -1195,18 +1393,18 @@ async function fetchOM(force){if(!force&&Date.now()-D.omAt<30*6e4)return;D.omAt=
   const res=await fetch(u);if(!res.ok)return;let j=await res.json();if(!Array.isArray(j))j=[j];
   const pts={};j.forEach((d,i)=>{const h=d.hourly;pts[WXPTS[i][0]]={t:h.time,T:h.temperature_2m,pp:h.precipitation_probability,sn:h.snowfall,wc:h.weather_code,g:h.wind_gusts_10m}});
   D.om={at:Date.now(),pts};LS.set('dash-om',D.om);renderRouteWx();dtick()}catch(_){}}
-function omAt(k,ms){if(D.mock&&D.mock.snow&&['pass','conway','bishop','hawthorne'].includes(k))return{T:29,pp:80,sn:0.4,wc:73,g:20,txt:'Snow',snow:true,ice:false,wind:false};
+function omAt(k,ms){if(D.mock&&D.mock.snow&&TRIP.FAKE.snowAt.includes(k))return{T:29,pp:80,sn:0.4,wc:73,g:20,txt:'Snow',snow:true,ice:false,wind:false};
  const p=D.om&&D.om.pts&&D.om.pts[k];if(!p)return null;const d=new Date(ms);const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:00`;const i=p.t.indexOf(key);if(i<0)return null;
  const r={T:Math.round(p.T[i]),pp:p.pp[i]||0,sn:p.sn[i]||0,wc:p.wc[i],g:Math.round(p.g[i]||0)};r.txt=WMO(r.wc);r.snow=r.sn>=0.01||[71,73,75,77,85,86].includes(r.wc);r.ice=!r.snow&&r.T<=34&&r.pp>=40;r.wind=r.g>=45;return r}
 const asOf=at=>{const age=Date.now()-at;return age>20*6e4?` · as of ${hm(at).join(' ')}`:''};
-D.cc=LS.get('dash-cc',null);D.ccAt=0;
-async function fetchCC(){if(Date.now()-D.ccAt<10*6e4||(D.sim&&D.sim.on))return;D.ccAt=Date.now();
+D.cc=TRIP.CC?LS.get('dash-cc',null):null;D.ccAt=0;
+async function fetchCC(){if(!TRIP.CC||Date.now()-D.ccAt<10*6e4||(D.sim&&D.sim.on))return;D.ccAt=Date.now();
  try{const res=await fetch(TRIP.CC.url);if(!res.ok)return;const j=await res.json();
   const list=(j.data||[]).map(x=>x.cc).filter(c=>c&&String(c.inService)==='true').map(c=>{const parts=String(c.index||'').split('-');const st=c.statusData&&c.statusData.status||'';return{route:parts[2],county:parts[1],st,loc:(c.location&&c.location.locationName)||''}}).filter(c=>/^R-[1-3]$|CLOS|R3/i.test(c.st)&&TRIP.CC.routes.includes(c.route));
   D.cc={at:Date.now(),list};LS.set('dash-cc',D.cc);dtick()}catch(_){}}
 function renderRouteWx(){const el=document.getElementById('routewx');if(!el)return;
  if(!D.om){el.innerHTML='<p class="lead" style="margin:0">Live forecasts load in the GitHub version of the app. Inside Claude, outside data is blocked.</p>';return}
- const rows=WXPTS.filter(x=>!['conway','carson'].includes(x[0])||D.route==='395').map(([k])=>{const w=omAt(k,WXTIME[k]+(D.offset||0));if(!w)return'';const [t,ap]=hm(WXTIME[k]+(D.offset||0));const flag=w.snow?'<b class="wxf s">Snow</b>':w.ice?'<b class="wxf i">Icy?</b>':w.wind?'<b class="wxf w">Windy</b>':'';
+ const rows=WXPTS.filter(x=>!(TRIP.WXONLY&&TRIP.WXONLY[x[0]])||TRIP.WXONLY[x[0]]===R_().key).map(([k])=>{const w=omAt(k,WXTIME[k]+(D.offset||0));if(!w)return'';const [t,ap]=hm(WXTIME[k]+(D.offset||0));const flag=w.snow?'<b class="wxf s">Snow</b>':w.ice?'<b class="wxf i">Icy?</b>':w.wind?'<b class="wxf w">Windy</b>':'';
   return `<li><span class="wt">${t} ${ap}</span><span class="wn">${WXNAME[k]}</span><span class="wv">${w.T}° · ${w.txt}${w.pp>=30?` · ${w.pp}%`:''}${w.wind?` · gusts ${w.g}`:''} ${flag}</span></li>`}).join('');
  const [at,aap]=hm(D.om.at);el.innerHTML=`<ul class="rwx">${rows}</ul><p class="fine">Open-Meteo forecast for each stop at our planned time. Saved ${at} ${aap}, so it still shows in dead zones.</p>`}
 
@@ -1221,7 +1419,7 @@ function playNext(){if(!AQ.length){AB=false;return}AB=true;const k=AQ.shift();co
 AU.addEventListener('ended',playNext);AU.addEventListener('error',playNext);
 function play(ids){AQ.push(...ids);if(!AB)playNext()}
 /* crit = safety alerts that still chime in Podcast mode */
-const ESS=k=>/^(in\d|[br]\d|a_|m_|w_|o_range)/.test(k);
+const ESS=k=>/^(in\d|[brc]\d|a_|m_|w_|o_range)/.test(k);
 function say(key,ids,crit){if(D.vmode==='off'||D.said[key]||document.visibilityState!=='visible')return;
  if(D.sim&&D.sim.on&&D.sim.x==='smartp'&&(key.startsWith('c1')||!ids.every(ESS))){D.said[key]=NOW();return}
  if(D.vmode==='podcast'&&!crit)return;D.said[key]=NOW();play(D.vmode==='podcast'?['chime']:['chime',...ids])}
@@ -1238,7 +1436,7 @@ $('dgo').addEventListener('click',e=>{const b=e.target.closest('.gi');if(!b)retu
 drawGo();
 
 /* ---------- Bishop charger setting ---------- */
-function drawBishop(){document.querySelectorAll('[data-bc]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bc===D.bishop));
+function drawBishop(){if(!BISHOP){drawNav();return}document.querySelectorAll('[data-bc]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bc===D.bishop));
  const k=bishopKey(),el=$('bcnote');if(el)el.textContent=`${D.bishop==='auto'?'Auto picks ':''}${BISHOP[k].name}: ${BISHOP[k].note}.`;
  if(typeof drawNav==='function')drawNav()}
 document.querySelectorAll('[data-bc]').forEach(b=>b.addEventListener('click',()=>{D.bishop=b.dataset.bc;LS.set('dash-bishop',D.bishop);drawBishop();dtick()}));
@@ -1253,16 +1451,18 @@ function dtick(){
  const live=D.fix&&(now-D.fix.t<45000);
  let a,state='moving',atKey=null,offRoute=0;
  if(live){const pr=project(r,[D.fix.lat,D.fix.lon],D.lastA);a=pr.a;offRoute=pr.d;D.lastA=a;
-  const near=r.keys.find(([k])=>{const pos=CHARGE[k]?chPos(k):k==='hawkshead'?DROP:k==='legacy'?LEGACY:null;if(!pos)return false;return mpd([D.fix.lat,D.fix.lon],pos)<(k==='hawkshead'?2.2:0.5)});
+  const near=r.keys.find(([k])=>{const pos=CHARGE[k]?chPos(k):k===KE?DROP:k===KL?LEGACY:null;if(!pos)return false;return mpd([D.fix.lat,D.fix.lon],pos)<(k===KE?(TRIP.END_R||0.5):0.5)});
   if(near&&D.stillSince&&now-D.stillSince>45000){state='at';atKey=near[0]}
+  const nearO=!near&&r.opts.find(o=>o.chargers.some(c=>mpd([D.fix.lat,D.fix.lon],c)<0.35));   /* parked at one of the trip's charge options */
+  if(nearO&&D.stillSince&&now-D.stillSince>45000){state='at';atKey=nearO.k;if(now-D.stillSince>18e4)D.stopTaken=true}
   if(isTripDay()&&(D.fix.spd2||0)*2.237>10&&a>0.3)D.departed=true;
-  if(now<T(4,0)||(!D.departed&&a<3&&(D.fix.spd2||0)*2.237<10))state='before'}
+  if(now<r.sched[K0][1]-4*36e5||(!D.departed&&a<3&&(D.fix.spd2||0)*2.237<10))state='before'}
  else{const p=planAlong(r,now-D.offset);a=p.a;state=p.state;atKey=p.at||null}
  if(D.prevA!=null&&a>D.prevA&&a-D.prevA<40)r.miles_.forEach(m=>{if(m.a!=null&&D.prevA<m.a&&a>=m.a&&!D.mile[D.route+m.k]){D.mile[D.route+m.k]=now;if(!sim)LS.set('dash-mile',D.mile)}});
  const prevA=D.prevA;D.prevA=a;
  const elev=live&&D.fix.alt!=null?` · ${Math.round(D.fix.alt*3.281).toLocaleString()} ft`:'';
  const chip=$('dgps');chip.className='chip '+(live?(D.gps==='live'?'live':'weak'):'');chip.lastElementChild.textContent=(sim?'Test':live?(D.gps==='live'?'GPS':'GPS weak'):'Plan')+elev;
- const nx=r.keys.find(([k,i])=>r.cum[i]>a+0.6&&k!=='la')||r.keys[r.keys.length-1];
+ const nx=r.keys.find(([k,i])=>r.cum[i]>a+0.6&&k!==K0)||r.keys[r.keys.length-1];
  const nk=nx[0],nA=r.cum[nx[1]];
  const prevK=[...r.keys].reverse().find(([k,i])=>r.cum[i]<=a+0.6)||r.keys[0];
  const legMs=r.sched[nk][0]-r.sched[prevK[0]][1],legMi=(nA-r.cum[prevK[1]])*r.scale||1,planMph=Math.max(25,Math.min(75,legMi/(legMs/36e5)||60));
@@ -1271,27 +1471,30 @@ function dtick(){
  const remMi=Math.max(0,(nA-a)*r.scale);
  let eta;if(live)eta=now+remMi/planMph*36e5;else eta=r.sched[nk][0]+D.offset;
  if(state==='before')eta=r.sched[nk][0]+D.offset;
- const delay=state==='before'?D.offset:live?eta-r.sched[nk][0]:D.offset;
- const renoEta=r.sched.hawkshead[0]+delay;
+ /* flexible stops: until one charge stop has been made, allow for it in the arrival time */
+ const pad=TRIP.OPTPAD&&!D.stopTaken&&state!=='at'&&r.opts.some(o=>o.a>a+1)?TRIP.OPTPAD:0;eta+=pad;
+ const delay=(state==='before'?D.offset:live?eta-pad-r.sched[nk][0]:D.offset)+pad;
+ const renoEta=r.sched[KE][0]+delay;
  const showAt=state==='at'&&atKey;
- const nameOf=k=>k==='bishop'?BISHOP[bishopKey()].name:NAMES[k];
+ const nameOf=k=>k==='bishop'&&BISHOP?BISHOP[bishopKey()].name:NAMES[k];
  $('dlab').textContent=state==='before'?'First stop':showAt?'You’re at':'Next stop';
  $('dname').textContent=nameOf(showAt?atKey:nk).replace(' Supercharger','');fitName();
- if(showAt){const dwell=r.sched[atKey][1]-r.sched[atKey][0];const depAt=live?(D.atSince&&D.atKey===atKey?D.atSince:(D.atKey=atKey,D.atSince=now))+dwell:r.sched[atKey][1]+D.offset;
+ if(showAt&&!r.sched[atKey]){const [t,ap]=hm(now+(r.endAlong-a)*r.scale/planMph*36e5);$('deta').innerHTML=`${t}<small>${ap}</small>`;$('dmin').textContent=`${TXT.destShort||TXT.dest} if we leave now`;$('dmi').textContent='';}
+ else if(showAt){const dwell=r.sched[atKey][1]-r.sched[atKey][0];const depAt=live?(D.atSince&&D.atKey===atKey?D.atSince:(D.atKey=atKey,D.atSince=now))+dwell:r.sched[atKey][1]+D.offset;
   const [t,ap]=hm(depAt);$('deta').innerHTML=`${t}<small>${ap}</small>`;const left=depAt-now;
   $('dmin').textContent=left>0?`leave in ${mins(left)}`:'leave now';$('dmi').textContent='';}
  else{if(!live||state!=='at'){D.atKey=null;D.atSince=null}
-  const [t,ap]=hm(eta);$('deta').innerHTML=`${t}<small>${ap}</small>`;$('dmin').textContent=state==='before'?'planned arrival':mins(eta-now);$('dmi').textContent=state==='before'?'':`${Math.round(remMi)} mi`;}
+  const tbd=state==='before'&&TXT.tbd;const [t,ap]=tbd?[TXT.tbd,'']:hm(eta);$('deta').innerHTML=`${t}<small>${ap}</small>`;$('dmin').textContent=state==='before'?(tbd?'drive time':'planned arrival'):mins(eta-now);$('dmi').textContent=state==='before'?'':`${Math.round(remMi)} mi`;}
  const cue=r.cueA.find(c=>c.a>a+0.3);let cm=null;
  if(cue){$('dcue').textContent=cue.t;cm=(cue.a-a)*r.scale;$('dcuemeta').textContent=state==='before'?'':showAt?'after you leave':cm<1?'now':`in ${Math.round(cm)} mi`}
  else{$('dcue').textContent='Follow the nav.';$('dcuemeta').textContent=''}
- if(cue&&state!=='before'&&state!=='at'){const n=Math.round(cm);if(cm<=5.5&&cm>1.5&&n>=2&&n<=5)say('c5'+cue.id,['in'+n,cue.id]);if(cm<=1.2)say('c1'+cue.id,[cue.id])}
+ if(cue&&TRIP.CUEVOICE!==false&&state!=='before'&&state!=='at'){const n=Math.round(cm);if(cm<=5.5&&cm>1.5&&n>=2&&n<=5)say('c5'+cue.id,['in'+n,cue.id]);if(cm<=1.2)say('c1'+cue.id,[cue.id])}
  /* cards: one at a time, by priority */
  const C=[];const add=(p,cls,html,speak)=>C.push({p,cls,html,speak});
  const STAT=[];D.seen=D.seen||{};const fresh=k=>{if(!D.seen[k])D.seen[k]=now;return now-D.seen[k]<18e4};
  if(D.force&&now<D.force.until)add(D.force.p,D.force.cls,D.force.html,D.force.speak);
- if(live&&offRoute>6)add(0.1,'bad',`Off the plan by about ${Math.round(offRoute)} mi. Check the nav.`,['w_off']);
- if(live&&D.route!=='395'){const f=D.fix;const passedBishop=a>r.cum[bi]+1,beforeHaw=a<r.cum[P.findIndex(p=>p[2]==='hawthorne')];
+ if(live&&offRoute>6&&(!TRIP.OFFFROM||a*r.scale>TRIP.OFFFROM)&&(!TRIP.OFFTO||a*r.scale<TRIP.OFFTO))add(0.1,'bad',`Off the plan by about ${Math.round(offRoute)} mi. Check the nav.`,['w_off']);
+ if(RENO&&live&&D.route!=='395'){const f=D.fix;const passedBishop=a>r.cum[bi]+1,beforeHaw=a<r.cum[P.findIndex(p=>p[2]==='hawthorne')];
   if(passedBishop&&beforeHaw&&f.lat>37.42&&f.lat<38.15&&f.lon<-118.55)add(0,'bad','This is 395 toward Mammoth. Turn around for US-6, or switch the route to 395.',['w_395']);
   if(f.lat>39.05&&f.lon>-118.95&&f.lon<-118.55&&f.lat<39.5)add(0,'bad','This is US-95 toward Fallon. 95 Alt at Schurz was the plan.',['w_fallon']);
   if(f.lat>39.27&&f.lat<39.40&&f.lon>-119.68&&f.lon<-119.55&&mpd([f.lat,f.lon],DROP)>3.5)add(0,'bad','This heads to Geiger Grade. The plan is I-80 from Fernley.',['w_geiger'])}
@@ -1302,42 +1505,48 @@ function dtick(){
   const decide=D.route!=='395'&&a>r.cum[bi]-30/r.scale&&a<r.cum[bi]+1?D.cc.list.filter(c=>c.route==='395'&&c.county==='MNO'):[];
   onRoute.forEach(c=>{const k='cc:'+c.route+c.st+c.loc;STAT.push(`${c.st} chains on ${rn(c)}`);if(fresh(k))add(1.2,'',`<small>Caltrans chain control</small>${esc(c.st)} on ${rn(c)}${c.loc?' · '+esc(c.loc):''}`,['w_chain'])});
   if(decide.length){const c=decide[0];add(2,'',`<small>For the Bishop decision</small>395 north: ${esc(c.st)}${c.loc?' · '+esc(c.loc):''}. Take the bypass.`)}}
- {const ahead=r.keys.filter(([k,i])=>r.cum[i]>a-0.5).slice(0,3).map(([k])=>k==='hawkshead'?'reno':k).filter(k=>WXTIME[k]);
-  if(D.route==='395'&&a<r.cum[bi]+60)ahead.push('conway');
+ {const ahead=r.keys.filter(([k,i])=>r.cum[i]>a-0.5).slice(0,3).map(([k])=>k===KE?TRIP.WXEND:k).filter(k=>WXTIME[k]);
+  if(RENO&&D.route==='395'&&a<r.cum[bi]+60)ahead.push('conway');
+  if(TRIP.WXWATCH){const dd=DR_(),ad=D.aD||0;for(const w of dd.wx)if(TRIP.WXWATCH.includes(w.k)&&w.a>ad&&w.a<ad+80&&!ahead.includes(w.k))ahead.push(w.k)}
   for(const k of ahead){const w=omAt(k,WXTIME[k]+delay);if(w&&(w.snow||w.ice)){const [t,ap]=hm(WXTIME[k]+delay);STAT.push(`${w.snow?'Snow':'Icy'} forecast at ${WXNAME[k]}`);if(fresh('sn:'+k+(w.snow?'s':'i')))add(1.5,'',`<small>Forecast · ${WXNAME[k]} ~${t} ${ap}</small>${w.snow?'Snow possible':'Freezing temps with precipitation'} · ${w.T}°F`,['w_snow']);break}}}
  /* open range after dark */
- if(state!=='before'&&now>sunset+10*6e4&&a>r.cum[bi]+20&&a<r.endAlong-15){if(fresh('range'))add(2.2,'','<small>After dark</small>Open range. Watch for cattle, deer and wild horses.',['o_range'])}
- if(showAt&&atKey==='bishop')add(2,'',`<small>Before you leave Bishop</small>Check QuickMap. Few services for ~125 mi. Food and restroom?`,['i_bishop']);
+ if(RENO&&state!=='before'&&now>sunset+10*6e4&&a>r.cum[bi]+20&&a<r.endAlong-15){if(fresh('range'))add(2.2,'','<small>After dark</small>Open range. Watch for cattle, deer and wild horses.',['o_range'])}
+ if(RENO&&showAt&&atKey==='bishop')add(2,'',`<small>Before you leave Bishop</small>Check QuickMap. Few services for ~125 mi. Food and restroom?`,['i_bishop']);
  else if(showAt&&CHARGE[atKey])add(4,'look',`<small>Charging</small>${esc(CHARGE[atKey].note||'Charge to '+CHARGE[atKey].to+'%')}`);
- if(state==='moving'&&now<sunset&&sunset-now<15*6e4)add(2.5,'',`Sunset in ${Math.round((sunset-now)/6e4)} min. Headlights on.`,['i_sunset']);
+ if(state==='moving'&&now<sunset&&sunset-now<15*6e4)add(RENO?2.5:5.8,'',`Sunset in ${Math.round((sunset-now)/6e4)} min. Headlights on.`,['i_sunset']);
  if(r.bentonA!=null&&state!=='at'){const toB=(r.bentonA-a)*r.scale/mph*60;if(toB>0&&toB<=12)add(3,'','<small>Signal</small>Spotty for ~90 mi past Benton. Download podcasts now.',['i_signal'])}
- if(D.route!=='395'&&state!=='at'&&a>r.cum[bi]+1&&a<r.cum[bi]+12)add(6,'','Few services until Mina. Next charger: Hawthorne.');
+ if(RENO&&D.route!=='395'&&state!=='at'&&a>r.cum[bi]+1&&a<r.cum[bi]+12)add(6,'','Few services until Mina. Next charger: Hawthorne.');
  /* kickoff (Pico & Westwood) and close-out (just off the freeway), once each */
  if(live&&(isTripDay()||sim)){
-  const dPico=mpd([D.fix.lat,D.fix.lon],PICO),moved=D.origin?mpd(D.origin,[D.fix.lat,D.fix.lon]):0;
-  if(!D.kick&&(dPico<0.1||(!sim&&moved>3))&&(D.fix.spd2||0)>1.5){if(sim){if(!D.simKick)D.simKick=now}else{D.kick=now;LS.set('dash-kick',now);say('kick',[D.route==='395'?'k_395':'k_bypass'])}}
+  const dPico=PICO?mpd([D.fix.lat,D.fix.lon],PICO):1e9,moved=D.origin?mpd(D.origin,[D.fix.lat,D.fix.lon]):0;
+  const kickNow=TRIP.KICK?(a*r.scale>TRIP.KICK.minMi&&offRoute<TRIP.KICK.maxOff&&(D.fix.spd2||0)*2.237>TRIP.KICK.minMph):(dPico<0.1||(!sim&&moved>3));
+  if(!D.kick&&kickNow&&(D.fix.spd2||0)>1.5){if(sim){if(!D.simKick)D.simKick=now}else{D.kick=now;LS.set('dash-kick',now);say('kick',[TRIP.CLIP.kick(D.route)])}}
   const dDrop=mpd([D.fix.lat,D.fix.lon],DROP),spdMph=(D.fix.spd2||0)*2.237;
   if(dDrop<4&&spdMph<50)D.slowSince=D.slowSince||now;else D.slowSince=null;
   const offFwy=dDrop<4&&D.slowSince&&now-D.slowSince>20000&&now-D.lastFast<10*6e4;
-  if(!D.close&&a>r.endAlong*0.8&&(offFwy||dDrop<1.2)){if(sim){if(!D.simClose)D.simClose=now}else{D.close=now;LS.set('dash-close',now);say('close',[D.route==='395'?'x_395':'x_bypass'])}}}
+  if(!D.close&&a>r.endAlong*0.8&&(offFwy||dDrop<1.2)){if(sim){if(!D.simClose)D.simClose=now}else{D.close=now;LS.set('dash-close',now);say('close',[TRIP.CLIP.close(D.route)])}}}
  if(sim&&D.simKick&&now-D.simKick<12e4)add(0.5,'mile','<small>Test · muted</small>The kickoff surprise plays here.');
  if(sim&&D.simClose&&now-D.simClose<12e4)add(0.5,'mile','<small>Test · muted</small>The close-out plays here, just off the freeway.');
  if(!sim&&D.kick&&now-D.kick<9e4)add(0.6,'mile',TXT.kickCard);
  if(!sim&&D.close&&now-D.close<12e4)add(0.6,'mile',TXT.closeCard);
  /* sights: 10, 5, 1 min, now */
- if(state!=='before'&&state!=='at'){for(const s of r.sights){const d=(s.a-a)*r.scale;const tm=d/mph*60;let lab=null;
+ /* charge options: a heads-up about ten miles out, and a card while parked at one */
+ if(state==='moving')for(const o of r.opts){const d=(o.a-a)*r.scale;if(d<=11&&d>6){add(5.3,'look',`<small>Charge option · ${Math.round(d)} mi</small>${esc(o.n)}<span class="sub">${esc(o.card)}</span>`,o.say?[o.say]:null);break}}
+ if(showAt){const o=r.opts.find(o=>o.k===atKey);if(o)add(4,'look',`<small>Charging stop</small>${esc(o.card)}`)}
+ if(state!=='before'&&state!=='at'){for(const s of r.sights){if(s.day&&now>sunset+15*6e4||s.night&&now<sunset+20*6e4)continue;const d=(s.a-a)*r.scale;const tm=d/mph*60;let lab=null;
   if(d<=0&&d>-0.6||d>0&&tm<=0.5)lab='Now';else if(tm<=1.5&&tm>0.5)lab='In 1 min';else if(tm<=5.5&&tm>1.5)lab='In 5 min';else if(tm<=10.5&&tm>5.5)lab='In 10 min';
-  if(lab){add(lab==='In 10 min'?5.6:lab==='In 5 min'?5.2:5,'look',`<small>${lab} · ${esc(s.side)}</small>${esc(s.t)}<span class="sub">${esc(s.l)}</span>`,lab==='In 5 min'&&s.s5?['s5_'+s.k]:lab==='Now'?['sn_'+s.k]:null);break}}}
+  if(lab){add(lab==='In 10 min'?5.6:lab==='In 5 min'?5.2:5,'look',`<small>${lab} · ${esc(s.side)}</small>${esc(s.t)}<span class="sub">${esc(s.l)}</span>`,lab==='In 5 min'&&s.s5?['s5_'+(s.v||s.k)]:lab==='Now'?['sn_'+(s.v||s.k)]:null);break}}}
  for(const m of r.miles_){const at=D.mile[D.route+m.k];if(at&&now-at<120000){add(4.5,'mile',`<small>Milestone</small>${esc(m.t)}<span class="sub">${esc(m.l)}</span>`,[m.v]);break}}
- if(D.route!=='395'&&a>r.topA-15/r.scale&&a<r.topA)add(7,'','Climbing toward 7,149 ft. Watch for ice in the shade.',['i_ice']);
+ if(RENO&&D.route!=='395'&&a>r.topA-15/r.scale&&a<r.topA)add(7,'','Climbing toward 7,149 ft. Watch for ice in the shade.',['i_ice']);
  /* games (voice only; a card stays up for 2 min) */
  const G=(key,cond,clip,html)=>{if(cond&&!D.said['g'+key])D.gameAt=Object.assign(D.gameAt||{},{[key]:now});const at=D.gameAt&&D.gameAt[key];if(cond)say('g'+key,[clip]);if(at&&now-at<12e4)add(5.4,'look',html)};
- if(state!=='before'){
-  const chs=r.keys.filter(([k])=>CHARGE[k]&&(D.route!=='395'||k==='mojave'||k==='bishop'));
+ if(RENO&&state!=='before'){
+  const chs=r.keys.filter(([k])=>CHARGE[k]&&chOK(k));
   const nextCh=chs.find(([k,i])=>r.cum[i]>a+0.6);const lastCh=[...chs].reverse().find(([k,i])=>r.cum[i]<=a+0.6);
   const sinceLast=lastCh?(a-r.cum[lastCh[1]])*r.scale:a*r.scale-10;
   if(lastCh&&lastCh[0]==='mojave'&&sinceLast>8&&sinceLast<14&&state==='moving')G('tesla',true,'g_tesla_go','<small>Game</small>Count the Teslas until Bishop!');
   const pastB=(a-r.cum[bi])*r.scale;if(pastB>10&&pastB<16)G('snow',true,'g_snow','<small>Game</small>Snow watch! First to spot snow wins.');}
+ if(state==='moving')for(const g of r.games){const d=(a-g.a)*r.scale;if(d>0&&d<6)G(g.k,true,g.clip,g.html)}
  C.sort((x,y)=>x.p-y.p);const top=C[0];
  const wxCard=top&&top.p>=1&&top.p<=1.5;D.hideWx=wxCard;
  {const s=$('dstat'),u=[...new Set(STAT)];s.hidden=!u.length||wxCard;D.statOn=!s.hidden;s.textContent=u.length?'⚠ '+u.slice(0,2).join(' · ')+(u.length>2?` +${u.length-2}`:''):''}
@@ -1348,11 +1557,12 @@ function dtick(){
  /* charge line */
  const chK=r.keys.find(([k,i])=>CHARGE[k]&&r.cum[i]>a+0.6);
  const ct=$('dchargetxt');
- if(showAt&&CHARGE[atKey]){const c=CHARGE[atKey];ct.textContent=`Charge ${c.arr}% → ${c.to}%`;$('dbatt').style.width=c.to*0.36+'%'}
- else if(chK&&(D.route!=='395'||chK[0]==='mojave'||chK[0]==='bishop')){const c=CHARGE[chK[0]];ct.textContent=`${NAMES[chK[0]].replace(' Supercharger','')}: ~${c.arr}% → ${c.to}%`;$('dbatt').style.width=c.arr*0.36+'%'}
+ if(TRIP.OPTIONS){const nx=r.opts.filter(o=>o.a>a+0.3).slice(0,2);$('dcharge').classList.add('opt');const lab=nx.map(o=>`${o.n} ${Math.round((o.a-a)*r.scale)} mi`);ct.textContent=nx.length?'⚡ '+(lab.join(' · ').length<=27?lab.join(' · '):lab[0]):'No more chargers ahead'}
+ else if(showAt&&CHARGE[atKey]){const c=CHARGE[atKey];ct.textContent=`Charge ${c.arr}% → ${c.to}%`;$('dbatt').style.width=c.to*0.36+'%'}
+ else if(chK&&chOK(chK[0])){const c=CHARGE[chK[0]];ct.textContent=`${NAMES[chK[0]].replace(' Supercharger','')}: ~${c.arr}% → ${c.to}%`;$('dbatt').style.width=c.arr*0.36+'%'}
  else if(D.route==='395'&&a>r.cum[bi]){ct.textContent='Follow the Tesla’s charging plan on 395.';$('dbatt').style.width='12px'}
  else{ct.textContent='Arrive with about 28%';$('dbatt').style.width='10px'}
- {const wk=nk==='hawkshead'||nk==='legacy'?'reno':nk;const w=WXTIME[wk]?omAt(wk,eta):null;const el=$('dwx');
+ {const wk=nk===KE||nk===KL?TRIP.WXEND:nk;const w=WXTIME[wk]?omAt(wk,eta):null;const el=$('dwx');
   if(w&&!D.hideWx&&!D.statOn){el.hidden=false;el.textContent=`${WXNAME[wk]} at ${hm(eta).join(' ')}: ${w.T}°F · ${w.txt}${w.pp>=30?` · ${w.pp}% precip`:''}${w.wind?` · gusts ${w.g} mph`:''}${D.om?asOf(D.om.at):''}`}else el.hidden=true}
  const pct=Math.max(0,Math.min(100,Math.round(a/r.endAlong*100)));$('dbar').style.width=pct+'%';
  const [rt,rap]=hm(renoEta);
@@ -1360,6 +1570,8 @@ function dtick(){
  $('dhere').hidden=!!live||state==='before';$('dlate').hidden=!!live||state==='before';$('dreset').hidden=!!live||!D.offset;
  $('dgo').hidden=!(state==='before'&&!(live&&(D.fix.spd2||0)>3))||D.go.size>=GO.length;
  {const big=!!(cue&&cm!=null&&cm<=5&&state!=='before'&&state!=='at');$('dcuebox').classList.toggle('big',big);
+  /* a trip can show the turn row only near a turn (the Tesla already shows turns) */
+  if(TRIP.CUEWITHIN)$('dcuebox').hidden=state!=='before'&&!(cue&&cm!=null&&cm<=TRIP.CUEWITHIN&&state!=='at');
   if(cue&&!big){const sh=CUESHORT[r.key][+cue.id.slice(1)];if(sh)$('dcue').textContent=(state==='before'?'First: ':'Next: ')+sh}}
  D.view={a,state,pos:live?[D.fix.lat,D.fix.lon]:null,mph,delay};try{drawRoad(D.view)}catch(e){console.error(e)}
  if(sim)drawSimBar(r,a,state);
@@ -1369,9 +1581,9 @@ function dtick(){
 
 
 /* ================= ROAD AHEAD (heading-up view, whole-route overview, trip strip) ================= */
-const DRW={bypass:{key:'bypass',pts:GC.concat(GB)},r395:{key:'r395',pts:GC.concat(G3)}};
-for(const k in DRW){const d=DRW[k];d.pts=d.pts.map(p=>p[2]==='hawkshead'?[DROP[0],DROP[1],'hawkshead']:p);d.cum=[0];for(let i=1;i<d.pts.length;i++)d.cum.push(d.cum[i-1]+mpd(d.pts[i-1],d.pts[i]));d.len=d.cum[d.cum.length-1]}
-const DR_=()=>D.route==='395'?DRW.r395:DRW.bypass;
+const DRW={};for(const k of RK)DRW[k]={key:k,pts:TRIP.DRAW[k]};
+for(const k in DRW){const d=DRW[k];d.pts=d.pts.map(p=>p[2]===KE?[DROP[0],DROP[1],KE]:p);d.cum=[0];for(let i=1;i<d.pts.length;i++)d.cum.push(d.cum[i-1]+mpd(d.pts[i-1],d.pts[i]));d.len=d.cum[d.cum.length-1]}
+const DR_=()=>DRW[R_().key];
 for(const k in DRW){const d=DRW[k];d.el=ELEV.map(e=>{const p=project(d,[e[0],e[1]],null);return p.d<2.5?[p.a,e[2]]:null}).filter(Boolean).sort((x,y)=>x[0]-y[0])}
 D.elev=LS.get('dash-elev2',{});
 function elevAt(d,a){const L=D.elev[d.key];if(L&&L.length>3){const i=a/3,j=Math.max(0,Math.min(L.length-2,Math.floor(i))),f=Math.max(0,Math.min(1,i-j));return L[j]+f*(L[j+1]-L[j])}
@@ -1389,14 +1601,50 @@ for(const k in DRW){const d=DRW[k],r=ROUTES[k];
  d.sights=r.sights.map(s=>({...s,a:s.stateline?null:project(d,[s.lat,s.lon],null).a})).filter(s=>s.a!=null);
  d.nv=lineAlong(d);
  d.ccs=CCSEG.map(s=>{const A=project(d,s.p[0],null),B=project(d,s.p[1],null);return A.d<3&&B.d<3?{m:s.m,a0:A.a,a1:B.a}:null});
- d.nosig=k==='bypass'?[project(d,TRIP.BENTON,null).a,project(d,TRIP.NOSIG_END,null).a]:null;
+ d.nosig=TRIP.NOSIG&&TRIP.NOSIG[k]?TRIP.NOSIG[k].map(p=>project(d,p,null).a):null;
  d.wx=WXPTS.map(w=>{const p=project(d,[w[1],w[2]],null);return p.d<3?{k:w[0],a:p.a}:null}).filter(Boolean)}
 D.vr=30;D.hd=null;D.aD=null;D.aDk=null;D.ovUser=null;D.ovUntil=0;
 const brg=(A,B)=>Math.atan2((B[1]-A[1])*Math.cos(A[0]*rad),B[0]-A[0]);
-function stopsFor(d){const r=ROUTES[d.key];return r.keys.filter(([k])=>k!=='la').map(([k,i])=>{const pos=k==='bishop'?chPos('bishop'):k==='hawkshead'?DROP:r.pts[i];return{k,a:project(d,[pos[0],pos[1]],null).a,pos,ch:!!CHARGE[k]}})}
+function stopsFor(d){const r=ROUTES[d.key];return r.keys.filter(([k])=>k!==K0).map(([k,i])=>{const pos=k==='bishop'&&BISHOP?chPos('bishop'):k===KE?DROP:r.pts[i];return{k,a:project(d,[pos[0],pos[1]],null).a,pos,ch:!!CHARGE[k]}}).concat(r.opts.map(o=>({k:o.k,a:project(d,o.pos,null).a,pos:o.pos,ch:true})))}
 function ccOn(d){if(!(D.cc&&D.cc.list&&NOW()-D.cc.at<2*36e5))return[];const out=[];D.cc.list.forEach(c=>d.ccs.forEach(s=>{if(s&&s.m(c))out.push({a0:s.a0,a1:s.a1,st:c.st})}));return out}
-function wxOn(d,delay){const out=[];for(const w of d.wx){if((w.k==='conway'||w.k==='carson')&&d.key!=='r395')continue;const x=omAt(w.k,WXTIME[w.k]+(delay||0));if(x&&(x.snow||x.ice))out.push({a:w.a,snow:x.snow,T:x.T})}return out}
+function wxOn(d,delay){const out=[];for(const w of d.wx){if(TRIP.WXONLY&&TRIP.WXONLY[w.k]&&TRIP.WXONLY[w.k]!==d.key)continue;const x=omAt(w.k,WXTIME[w.k]+(delay||0));if(x&&(x.snow||x.ice))out.push({a:w.a,snow:x.snow,T:x.T})}return out}
 const SV='http://www.w3.org/2000/svg';
+/* ---------- terrain under the road view (optional, a trip that ships map files) ----------
+   Real elevation (Mapterhorn) and OpenStreetMap water, roads and rail (OpenFreeMap), packed per trip as PMTiles and read from
+   the phone, so it works with no signal. MapLibre draws only this background; the route, labels and markers stay Dash's own. */
+const TM={want:!!TRIP_.map&&LS.get('dash-map','classic')==='terrain',map:null,ready:false,failed:false,day:null};
+const tmLoad=src=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=rej;document.head.appendChild(e)});
+function tmStyle(){const day=D.theme==='day';TM.day=day;
+ const c=day?{bg:'#ffffff',wood:'#dfeada',sh:'#5d6672',hi:'#ffffff',ac:'#8d96a1',water:'#a9cdea',rd:'#c6cad0',mw:'#a4abb4',rail:'#cbbfb0',ex:.6}
+            :{bg:'#141416',wood:'#16211a',sh:'#000000',hi:'#8f9aa8',ac:'#050607',water:'#12304a',rd:'#30353d',mw:'#474f5a',rail:'#4a4037',ex:.78};
+ const tr=cls=>['in',['get','class'],['literal',cls]];
+ return{version:8,sources:{v:{type:'vector',tiles:['pmtiles://v/{z}/{x}/{y}'],minzoom:4,maxzoom:10},t:{type:'raster-dem',tiles:['pmtiles://t/{z}/{x}/{y}'],encoding:'terrarium',tileSize:256,minzoom:4,maxzoom:10}},
+  layers:[{id:'bg',type:'background',paint:{'background-color':c.bg}},
+   {id:'wood',type:'fill',source:'v','source-layer':'landcover',paint:{'fill-color':c.wood,'fill-opacity':.8}},
+   {id:'hill',type:'hillshade',source:'t',paint:{'hillshade-exaggeration':c.ex,'hillshade-shadow-color':c.sh,'hillshade-highlight-color':c.hi,'hillshade-accent-color':c.ac,'hillshade-illumination-direction':315,'hillshade-illumination-anchor':'map'}},
+   {id:'water',type:'fill',source:'v','source-layer':'water',paint:{'fill-color':c.water}},
+   {id:'rail',type:'line',source:'v','source-layer':'transportation',filter:tr(['rail']),paint:{'line-color':c.rail,'line-width':1.2,'line-dasharray':[4,3]}},
+   {id:'rd',type:'line',source:'v','source-layer':'transportation',filter:tr(['trunk','primary','secondary']),minzoom:7.5,paint:{'line-color':c.rd,'line-width':1.3}},
+   {id:'mw',type:'line',source:'v','source-layer':'transportation',filter:tr(['motorway']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.mw,'line-width':2.4}}]}}
+async function tmStart(){if(TM.started)return;TM.started=true;
+ try{const V=window.DASH_MAPV||{},q=k=>V[k]?'?v='+V[k]:'';
+  await tmLoad('maplibre-gl.js'+q('maplibre-gl.js'));await tmLoad('pmtiles.js'+q('pmtiles.js'));
+  const proto=new pmtiles.Protocol();
+  for(const k of ['v','t']){const f=`map-${TRIP_.map}-${k}.pmtiles`,res=await fetch(f+q(f));if(!res.ok)throw new Error('map file '+res.status);
+   proto.add(new pmtiles.PMTiles(new pmtiles.FileSource(new File([await res.blob()],k))))}
+  maplibregl.addProtocol('pmtiles',proto.tile);
+  const box=$('dview'),el=document.createElement('div');el.id='dmap';el.className='dmap';box.insertBefore(el,box.firstChild);
+  const p0=DR_().pts[0];
+  TM.map=new maplibregl.Map({container:el,style:tmStyle(),interactive:false,attributionControl:false,fadeDuration:0,center:[p0[1],p0[0]],zoom:8,pixelRatio:Math.min(window.devicePixelRatio||1,2),maxPitch:0});
+  TM.map.on('error',e=>console.warn('terrain map:',e&&e.error&&e.error.message));
+  TM.map.once('load',()=>{TM.ready=true;box.classList.add('tm');try{dtick()}catch(_){}});
+ }catch(e){TM.failed=true;console.warn('terrain map unavailable, using the classic view:',e&&e.message)}}
+/* put the map camera exactly under the road view's own projection: this point at this pixel, this many pixels per degree of longitude */
+function tmCam(lat,lon,pxPerLon,bearing,top){if(!TM.ready)return;const el=$('dmap'),w=el.clientWidth,h=el.clientHeight;
+ if(TM.w!==w||TM.h!==h){TM.w=w;TM.h=h;TM.map.resize()}
+ if(TM.day!==(D.theme==='day'))TM.map.setStyle(tmStyle());
+ TM.map.jumpTo({center:[lon,lat],zoom:Math.log2(pxPerLon*360/512),bearing,padding:{top:Math.max(0,top),bottom:0,left:0,right:0}})}
+if(TM.want)setTimeout(tmStart,200);
 function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');const W=box.clientWidth||360,H=box.clientHeight||300;if(W<50)return;
  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);const d=DR_(),r=R_(),now=NOW();
  const pos=V.pos||pointAlongR(r,V.a);
@@ -1409,17 +1657,19 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
  const stops=stopsFor(d),cc=ccOn(d),wx=wxOn(d,V.delay);let s='';
  const pathOf=(a0,a1,X)=>{a0=Math.max(0,a0);a1=Math.min(d.len,a1);if(a1<=a0)return'';const P2=[pointAlongR(d,a0)];for(let i=0;i<d.pts.length;i++)if(d.cum[i]>a0&&d.cum[i]<a1)P2.push(d.pts[i]);P2.push(pointAlongR(d,a1));return 'M'+P2.map(p=>{const q=X(p);return q[0].toFixed(1)+' '+q[1].toFixed(1)}).join('L')};
  if(ov){/* whole route, north up */
-  const all=DRW.bypass.pts.concat(DRW.r395.pts);let la0=90,la1=-90,lo0=180,lo1=-180;all.forEach(p=>{la0=Math.min(la0,p[0]);la1=Math.max(la1,p[0]);lo0=Math.min(lo0,p[1]);lo1=Math.max(lo1,p[1])});
-  const k=Math.cos((la0+la1)/2*rad),pad=26,top=26,bot=V.state==='before'?28:56;const sc=Math.min((W-2*pad)/((lo1-lo0)*k),(H-top-bot)/(la1-la0));
+  const all=[].concat(...RK.map(k=>DRW[k].pts));let la0=90,la1=-90,lo0=180,lo1=-180;all.forEach(p=>{la0=Math.min(la0,p[0]);la1=Math.max(la1,p[0]);lo0=Math.min(lo0,p[1]);lo1=Math.max(lo1,p[1])});
+  const k=Math.cos((la0+la1)/2*rad),pad=26,top=26,bot=V.state==='before'?(TRIP.OVBOT||28):56;const sc=Math.min((W-2*pad)/((lo1-lo0)*k),(H-top-bot)/(la1-la0));
   const ox=(W-(lo1-lo0)*k*sc)/2,oy=top+((H-top-bot)-(la1-la0)*sc)/2;const X=p=>[ox+(p[1]-lo0)*k*sc,oy+(la1-p[0])*sc];
-  const other=d.key==='bypass'?DRW.r395:DRW.bypass,obi=other.pts.findIndex(p=>p[2]==='bishop');
-  s+=`<path class="rv-alt" d="${pathOf(other.cum[obi],other.len,p=>X(p))}"/>`;
+  tmCam(la1-(H/2-oy)/sc,lo0+(W/2-ox)/(k*sc),k*sc,0,0);
+  if(TRIP.ALTFROM){const other=DRW[RK.find(k=>k!==d.key)],obi=other.pts.findIndex(p=>p[2]===TRIP.ALTFROM);
+  s+=`<path class="rv-alt" d="${pathOf(other.cum[obi],other.len,p=>X(p))}"/>`}
+  if(TRIP.BORDER)s+=`<path class="rv-border" d="M${TRIP.BORDER.map(p=>{const q=X(p);return q[0].toFixed(1)+' '+q[1].toFixed(1)}).join('L')}"/>`;
   s+=`<path class="rv-cas" d="${pathOf(0,d.len,X)}"/>`+'SNOWZ'+`<path class="rv-ahead" d="${pathOf(0,d.len,X)}"/><path class="rv-done" d="${pathOf(0,aD,X)}"/>`;
   cc.forEach(c=>s+=`<path class="rv-cc" d="${pathOf(c.a0,c.a1,X)}"/>`);
   if(d.nosig)s+=`<path class="rv-ns" d="${pathOf(d.nosig[0],d.nosig[1],X)}"/>`;
-  stops.forEach(t=>{const q=X(pointAlongR(d,t.a));if(t.k==='legacy'||t.k==='pass'||t.k==='mina'||t.k==='walker'||t.k==='yerington'||t.k==='conway'||t.k==='carson')return;
-   const right=t.k!=='hawkshead'&&q[0]<W*0.62;s+=t.ch?`<g class="rv-ch" transform="translate(${q[0]},${q[1]})"><circle r="11"/><path d="M1.5-7-4 1h4l-1.5 6 5.5-8h-4z"/></g>`:`<circle class="rv-stop" cx="${q[0]}" cy="${q[1]}" r="8"/>`;
-   s+=`<text class="rv-lab b" x="${q[0]+(right?16:-16)}" y="${q[1]+6}" text-anchor="${right?'start':'end'}">${esc(t.k==='hawkshead'?TXT.dest:SHORT[t.k]||NAMES[t.k])}</text>`});
+  stops.forEach(t=>{const q=X(pointAlongR(d,t.a));if(TRIP.OVSKIP.includes(t.k))return;
+   const right=t.k!==KE&&q[0]<W*0.62;s+=t.ch?`<g class="rv-ch" transform="translate(${q[0]},${q[1]})"><circle r="11"/><path d="M1.5-7-4 1h4l-1.5 6 5.5-8h-4z"/></g>`:`<circle class="rv-stop" cx="${q[0]}" cy="${q[1]}" r="8"/>`;
+   s+=`<text class="rv-lab b" x="${q[0]+(right?16:-16)}" y="${q[1]+6}" text-anchor="${right?'start':'end'}">${esc(t.k===KE?TXT.dest:SHORT[t.k]||NAMES[t.k])}</text>`});
   const snowZ=wx.map(w=>{const q=X(pointAlongR(d,w.a));return`<circle class="rv-snowz" cx="${q[0]}" cy="${q[1]}" r="15"/>`}).join('');
   {const q=X(pointAlongR(d,0));s+=`<text class="rv-lab b" x="${q[0]+14}" y="${q[1]+6}">${esc(TXT.origin)}</text>`}
   if(V.state!=='before'){const q=X(pointAlongR(d,aD));s+=`<circle class="rv-me" cx="${q[0]}" cy="${q[1]}" r="9"/>`}
@@ -1431,15 +1681,22 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
   if(D.hd==null)D.hd=h;else{let dh=Math.atan2(Math.sin(h-D.hd),Math.cos(h-D.hd));D.hd+=Math.abs(dh)>1?dh:dh*0.4}
   const band=56,cx=W/2,cy=H-band-30,sc=(cy-14)/range,ch=Math.cos(D.hd),sh=Math.sin(D.hd),kx=Math.cos(car[0]*rad)*69.17;
   const X=p=>{const dx=(p[1]-car[1])*kx,dy=(p[0]-car[0])*69.17;return[cx+(dx*ch-dy*sh)*sc,cy-(dx*sh+dy*ch)*sc]};
+  tmCam(car[0],car[1],sc*kx,D.hd*180/Math.PI,2*cy-H);
   const a1=aD+range*1.5,a0=aD-range*0.2;
+  const RV2=!!TRIP.RV2,al=$('dalert'),topLim=RV2&&al&&al.offsetHeight?al.offsetTop+al.offsetHeight+20:14;
+  if(TRIP.BORDER&&d.nv!=null&&d.nv>aD-range*0.3&&d.nv<aD+range*1.5){const bp=TRIP.BORDER.filter(p=>Math.abs(p[0]-car[0])<1.1&&Math.abs(p[1]-car[1])<1.3);
+   if(bp.length>1){s+=`<clipPath id="rvclip"><rect x="0" y="0" width="${W}" height="${H-band-4}"/></clipPath><path class="rv-border" clip-path="url(#rvclip)" d="M${bp.map(p=>{const q=X(p);return q[0].toFixed(1)+' '+q[1].toFixed(1)}).join('L')}"/>`;
+    (TRIP.STATES||[]).forEach(t=>{const q=X(t);if(q[1]>topLim+6&&q[1]<H-band-14&&q[0]>44&&q[0]<W-44)s+=`<text class="rv-lab st" x="${q[0].toFixed(1)}" y="${q[1].toFixed(1)}" text-anchor="middle">${esc(t[2].toUpperCase())}</text>`})}}
   s+=`<path class="rv-cas" d="${pathOf(a0,a1,X)}"/><path class="rv-done" d="${pathOf(a0,aD,X)}"/><path class="rv-ahead" d="${pathOf(aD,a1,X)}"/>`;
   cc.forEach(c=>{if(c.a1>aD&&c.a0<a1){s+=`<path class="rv-cc" d="${pathOf(Math.max(aD,c.a0),c.a1,X)}"/>`;const q=X(pointAlongR(d,Math.max(aD+range*0.12,c.a0)));if(q[1]>8)s+=`<text class="rv-tag cc" x="${q[0]+16}" y="${q[1]+5}">Chains ${esc(c.st)}</text>`}});
   if(d.nosig&&d.nosig[1]>aD&&d.nosig[0]<a1){s+=`<path class="rv-ns" d="${pathOf(Math.max(aD,d.nosig[0]),d.nosig[1],X)}"/>`;const q=X(pointAlongR(d,Math.max(aD+range*0.1,d.nosig[0])));if(q[1]>8&&q[1]<cy)s+=`<text class="rv-tag ns" x="${q[0]-16}" y="${q[1]+5}" text-anchor="end">No signal</text>`}
-  const vis=a=>a>aD-0.05&&a<aD+range*1.08;const used=[];const place=(y,side)=>{if(y<14||y>cy+8)return false;if(used.some(u=>u.s===side&&Math.abs(u.y-y)<(u.two?40:24)))return false;used.push({y,s:side,two:false});return true};
-  const M=[];
+  const vis=a=>a>aD-0.05&&a<aD+range*1.08;const used=[];const place=(y,side)=>{if(y<topLim||y>cy+8)return false;if(used.some(u=>u.s===side&&Math.abs(u.y-y)<(u.two?40:24)))return false;used.push({y,s:side,two:false});return true};
+  const M=[];let sL='';const addL=t=>{if(RV2)sL+=t;else s+=t};
+  /* points of the road on screen, so labels can keep off it */
+  const RS=[];if(RV2)for(let a=aD+0.8;a<aD+range*1.1;a+=range/60)RS.push(X(pointAlongR(d,Math.min(d.len,a))));
   stops.forEach(t=>{if(vis(t.a))M.push({a:t.a,p:0,kind:t.ch?'ch':'stop',n:SHORT[t.k]||NAMES[t.k],m:toMin(t.a)})});
   d.cues.forEach(c=>{if(vis(c.a)&&c.t)M.push({a:c.a,p:1,kind:'cue',n:c.t})});
-  if(d.nv!=null&&vis(d.nv))M.push({a:d.nv,p:1.5,kind:'nv',n:'Nevada'});
+  if(d.nv!=null&&vis(d.nv))M.push({a:d.nv,p:1.5,kind:'nv',n:TXT.lineLabel||'Nevada'});
   wx.forEach(w=>{if(vis(w.a))M.push({a:w.a,p:1.2,kind:'wx',snow:w.snow,n:w.snow?'Snow':'Icy',m:toMin(w.a)})});
   d.sights.forEach(g=>{if(vis(g.a))M.push({a:g.a,p:2,kind:'sight',n:g.t,side:/LEFT/.test(g.side)?-1:/RIGHT/.test(g.side)?1:0,m:toMin(g.a)})});
   d.towns.forEach(t=>{if(vis(t.a))M.push({a:t.a,p:3,kind:'town',n:t.n,svc:t.svc})});
@@ -1448,11 +1705,14 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
    if(m.kind==='sight'&&m.side===0)side=1;
    const gap=m.kind==='sight'?30:m.kind==='cue'?28:18,tmS=m.m!=null&&(m.kind!=='sight'||m.m<=15)?fmtMin(m.m):'',estW=Math.min(22,m.n.length)*8.6;
    if(m.kind!=='sight'){if(side<0&&q[0]-gap-estW<4)side=1;else if(side>0&&q[0]+gap+estW>W-4&&q[0]-gap-estW>4)side=-1}
-   const avail=(side>0?W-4-q[0]-gap:q[0]-gap-4)/8.6,maxN=Math.floor(Math.min(24,avail));
+   if(RV2&&!(m.kind==='sight'&&m.side)&&m.kind!=='nv'){const wN=Math.min(m.n.length,24)*8.6,hit=sd=>{const x0=sd>0?q[0]+gap:q[0]-gap-wN,x1=x0+wN;return x0<4||x1>W-4||RS.some(p=>p[0]>x0-8&&p[0]<x1+8&&p[1]>q[1]-22&&p[1]<q[1]+(tmS?24:10))};
+    if(hit(side)&&!hit(-side))side=-side}
+   const avail=(side>0?W-4-q[0]-gap:q[0]-gap-4)/8.6,maxN=Math.floor(Math.min(RV2?30:24,avail));
    const lx=q[0]+side*gap,anc=side>0?'start':'end';
    if(m.kind==='ch')s+=`<g class="rv-ch" transform="translate(${q[0]},${q[1]})"><circle r="12"/><path d="M1.5-7-4 1h4l-1.5 6 5.5-8h-4z"/></g>`;
    else if(m.kind==='stop')s+=`<circle class="rv-stop" cx="${q[0]}" cy="${q[1]}" r="8"/>`;
    else if(m.kind==='cue')s+=`<g class="rv-cue" transform="translate(${q[0]},${q[1]})"><rect x="-7" y="-7" width="14" height="14" rx="2" transform="rotate(45)"/></g>`;
+   else if(m.kind==='nv'&&TRIP.BORDER)return;   /* the real line is drawn under the road, with both states named */
    else if(m.kind==='nv')s+=`<line class="rv-nv" x1="${q[0]-22}" x2="${q[0]+22}" y1="${q[1]}" y2="${q[1]}"/>`;
    else if(m.kind==='wx')s+=`<text class="rv-wx${m.snow?'':' ice'}" x="${q[0]-side*24}" y="${q[1]+8}" text-anchor="middle">${m.snow?'❄':'ICE'}</text>`;
    else if(m.kind==='sight')s+=`<g class="rv-sight" transform="translate(${q[0]+side*16},${q[1]})"><circle r="7"/></g>`;
@@ -1460,18 +1720,28 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
    if(m.kind==='wx')return;
    if(!place(q[1],side))return;
    const cls=m.kind==='ch'||m.kind==='stop'?'b':m.kind==='cue'?'cue':m.kind==='sight'?'sg':m.kind==='nv'?'nv':'tn';
+   if(RV2&&m.kind==='sight'&&m.n.length>maxN){const ex2=side>0?W-8:8,an2=side>0?'end':'start',cap2=Math.floor((W-16)/8.6),nm2=m.n.length>cap2?m.n.slice(0,cap2-1).trimEnd()+'…':m.n,y2=q[1]-(tmS?32:15);
+    if(y2-14<topLim)return;used[used.length-1].two=true;used.push({y:y2,s:side,two:true});
+    addL(`<text class="rv-lab sg" x="${ex2}" y="${y2}" text-anchor="${an2}">${esc(nm2)}${tmS?`<tspan class="rv-min" x="${ex2}" dy="17">${tmS}</tspan>`:''}</text>`);return}
    if(maxN<5)return;const nm=m.n.length>maxN?m.n.slice(0,maxN-1).trimEnd()+'…':m.n;const tm=tmS;
    if(tm)used[used.length-1].two=true;
-   s+=`<text class="rv-lab ${cls}" x="${lx}" y="${q[1]+(tm?-2:6)}" text-anchor="${anc}">${esc(nm)}${m.kind==='town'&&m.svc?' 🍴':''}${tm?`<tspan class="rv-min" x="${lx}" dy="17">${tm}</tspan>`:''}</text>`});
+   addL(`<text class="rv-lab ${cls}" x="${lx}" y="${q[1]+(tm?-2:6)}" text-anchor="${anc}">${esc(nm)}${m.kind==='town'&&m.svc?' 🍴':''}${tm?`<tspan class="rv-min" x="${lx}" dy="17">${tm}</tspan>`:''}</text>`)});
+  s+=sL;
   /* elevation strip */
   const y0=H-6,y1=H-band+6;let lo=1e9,hi=-1e9;const N=40,ev=[];for(let i=0;i<=N;i++){const a=aD+range*i/N;const e=a<=d.len?elevAt(d,a):elevAt(d,d.len);ev.push(e);lo=Math.min(lo,e);hi=Math.max(hi,e)}
   const span=Math.max(1500,hi-lo),base=lo-span*0.1;const ex=i=>10+(W-20)*i/N,ey=e=>y0-(e-base)/(span*1.15)*(y0-y1);
+  if(TM.ready)s+=`<rect class="rv-elbg" x="0" y="${y1-22}" width="${W}" height="${H-y1+22}"/>`;
   s+=`<path class="rv-el" d="M${ex(0)} ${y0}`+ev.map((e,i)=>`L${ex(i).toFixed(1)} ${ey(e).toFixed(1)}`).join('')+`L${ex(N)} ${y0}Z"/>`;
   s+=`<path class="rv-elln" d="M`+ev.map((e,i)=>`${ex(i).toFixed(1)} ${ey(e).toFixed(1)}`).join('L')+`"/>`;
   const im=ev.indexOf(Math.max(...ev));const ft=n=>Math.round(n/10)*10;
+  if(RV2){/* labels sit above the line, never on it */
+   const pk=im>3&&ev[im]-ev[0]>400,yS=Math.min(y1+6,ey(Math.max(ev[0],ev[1],ev[2],ev[3],ev[4],ev[5],ev[6]))-9);
+   s+=`<text class="rv-elt" x="14" y="${yS}">${ft(ev[0]).toLocaleString()} ft</text>`;
+   if(pk){const px=ex(im),far=px>W-70;s+=`<circle class="rv-elpk" cx="${px}" cy="${ey(ev[im])}" r="3.5"/><text class="rv-elt pk" x="${far?px-4:Math.abs(px-cx)<52?(px<cx?cx-18:cx+18):Math.max(110,px)}" y="${ey(ev[im])-10}" text-anchor="${far?'end':Math.abs(px-cx)<52?(px<cx?'end':'start'):'middle'}">${ft(ev[im]).toLocaleString()} ft</text>`}
+  }else{
   s+=`<text class="rv-elt" x="14" y="${y1+6}">${ft(ev[0]).toLocaleString()} ft</text>`;
   if(im>3&&ev[im]-ev[0]>400)s+=`<circle class="rv-elpk" cx="${ex(im)}" cy="${ey(ev[im])}" r="3.5"/><text class="rv-elt pk" x="${Math.min(W-12,ex(im))}" y="${Math.max(y1+6,ey(ev[im])-7)}" text-anchor="${ex(im)>W-70?'end':'middle'}">${ft(ev[im]).toLocaleString()} ft</text>`;
-  s+=`<text class="rv-elt" x="${W-12}" y="${y0-4}" text-anchor="end">${Math.round(range)} mi</text>`;
+  s+=`<text class="rv-elt" x="${W-12}" y="${y0-4}" text-anchor="end">${Math.round(range)} mi</text>`;}
   s+=`<g class="rv-car" transform="translate(${cx},${cy})"><path d="M0-16 12 13 0 6-12 13z"/></g>`;
   $('dvtag').textContent=V.state==='at'?'Stopped':`${Math.round(range)} mi ahead`}
  svg.innerHTML=s;
@@ -1480,7 +1750,8 @@ function drawRoad(V){const svg=$('dsvg');if(!svg)return;const box=$('dview');con
  /* whole-trip strip */
  {const st=$('dstrip');const w=st.clientWidth||300;st.setAttribute('viewBox',`0 0 ${w} 30`);const x=a=>10+(w-20)*Math.max(0,Math.min(1,a/r.endAlong));let t='';
   t+=`<line class="ts-bg" x1="10" x2="${w-10}" y1="15" y2="15"/><line class="ts-done" x1="10" x2="${x(V.a)}" y1="15" y2="15"/>`;
-  r.keys.forEach(([k,i])=>{if(CHARGE[k]&&(D.route!=='395'||k==='mojave'||k==='bishop'))t+=`<g class="ts-ch${r.cum[i]<=V.a?' done':''}" transform="translate(${x(r.cum[i])},15)"><circle r="8"/><path d="M1-5-3 1h3l-1 4 4-6h-3z"/></g>`});
+  r.opts.forEach(o=>t+=`<g class="ts-ch${o.a<=V.a?' done':''}" transform="translate(${x(o.a)},15)"><circle r="8"/><path d="M1-5-3 1h3l-1 4 4-6h-3z"/></g>`);
+  r.keys.forEach(([k,i])=>{if(CHARGE[k]&&chOK(k))t+=`<g class="ts-ch${r.cum[i]<=V.a?' done':''}" transform="translate(${x(r.cum[i])},15)"><circle r="8"/><path d="M1-5-3 1h3l-1 4 4-6h-3z"/></g>`});
   t+=`<rect class="ts-end" x="${w-16}" y="9" width="12" height="12" rx="3"/><circle class="ts-me" cx="${x(V.a)}" cy="15" r="6"/>`;st.innerHTML=t}
  fetchElev()}
 $('dview').addEventListener('click',e=>{if(e.target.closest('.dalert,.droute'))return;const v=D.view;if(!v)return;
@@ -1505,14 +1776,15 @@ document.querySelectorAll('#dsheet [data-th]').forEach(b=>b.addEventListener('cl
 document.querySelectorAll('#dsheet [data-vm]').forEach(b=>b.addEventListener('click',()=>{if(D.vmode!==b.dataset.vm)setVmode(b.dataset.vm,true)}));
 /* ================= TEST MODE ================= */
 /* hold the GPS chip for 3 seconds. Fakes a drive along the route; the kickoff and close-out stay muted. */
-D.sim={on:false,t:T(7,58),x:'smart',play:false};
+const SIM0=sched[K0][1]-12e4;   /* test drives start two minutes before departure */
+D.sim={on:false,t:SIM0,x:'smart',play:false};
 let holdT=null;const chipEl=$('dgps');
 const startHold=e=>{holdT=setTimeout(()=>{D.sim.on?exitTest():enterTest()},3000)};const endHold=()=>clearTimeout(holdT);
 chipEl.addEventListener('pointerdown',startHold);['pointerup','pointerleave','pointercancel'].forEach(ev=>chipEl.addEventListener(ev,endHold));
 chipEl.addEventListener('contextmenu',e=>e.preventDefault());
 if(/[?&]test=1/.test(location.search))setTimeout(()=>enterTest(),300);
 const TP=$('tpanel');
-function enterTest(){D.sim.on=true;D.sim.t=T(7,58);D.sim.play=false;D.said={};D.mile={};D.gameAt={};D.simKick=0;D.simClose=0;D.fix=null;D.lastA=null;D.prevA=null;D.origin=null;D.mock={};D.force=null;D.seen={};
+function enterTest(){D.sim.on=true;D.sim.t=R_().sched[K0][1]-12e4;D.sim.play=false;D.said={};D.mile={};D.gameAt={};D.simKick=0;D.simClose=0;D.fix=null;D.lastA=null;D.prevA=null;D.origin=null;D.mock={};D.force=null;D.seen={};
  document.body.classList.add('testing');TP.hidden=false;buildTestPanel();simStep(0)}
 function exitTest(msg){D.sim.on=false;D.sim.play=false;D.fix=null;D.mile=LS.get('dash-mile',{});D.said={};D.mock={};D.force=null;D.seen={};D.lastA=null;D.origin=null;
  document.body.classList.remove('testing');TP.hidden=true;if(msg){D.force={p:0.5,cls:'look',html:esc(msg),until:Date.now()+8000}}dtick()}
@@ -1526,11 +1798,12 @@ function simStep(realMs){if(!D.sim.on)return;const r=R_();if(D.sim.play)D.sim.t+
  if(!D.origin)D.origin=pos;dtick()}
 setInterval(()=>{if(D.sim.on&&D.sim.play)simStep(250)},250);
 const CLIPLIST=()=>Object.keys(window.VOICE||{}).filter(k=>k!=='chime');
-function jumpList(){const r=R_(),L=[[TXT.simStart,T(7,59)]];
- r.keys.forEach(([k,i])=>{if(k!=='la')L.push([`Arrive ${NAMES[k]}`,r.sched[k][0]-4*6e4])});
+function jumpList(){const r=R_(),L=[[TXT.simStart,r.sched[K0][1]-6e4]];
+ r.keys.forEach(([k,i])=>{if(k!==K0)L.push([`Arrive ${NAMES[k]}`,r.sched[k][0]-4*6e4])});
  r.sights.forEach(s=>L.push([`Sight · ${s.t}`,timeAt(r,Math.max(0,s.a-6/r.scale))]));
- L.push([TXT.simTop,timeAt(r,r.topA-16/r.scale)]);
- L.push(['Sunset + open range',Math.max(sunset+12*6e4,timeAt(r,r.cum[bi]+25/r.scale))]);
+ if(r.topA!=null)L.push([TXT.simTop,timeAt(r,r.topA-16/r.scale)]);
+ if(RENO)L.push(['Sunset + open range',Math.max(sunset+12*6e4,timeAt(r,r.cum[bi]+25/r.scale))]);else L.push(['Sunset',sunset-16*6e4]);
+ (r.opts||[]).forEach(o=>L.push([`Option · ${o.n}`,timeAt(r,Math.max(0,o.a-12/r.scale))]));
  L.push(['Close-out zone',timeAt(r,r.endAlong-7/r.scale)]);
  return L.sort((x,y)=>x[1]-y[1])}
 function buildTestPanel(){const J=jumpList();
@@ -1549,17 +1822,17 @@ function buildTestPanel(){const J=jumpList();
  TP.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const k=b.dataset.f;delete D.said['a'+k+Math.floor(NOW()/12e4)];D.force={p:0,cls:'bad',html:FW[k],speak:[k],until:NOW()+6e4};dtick()});
  TP.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const m=b.dataset.m;D.seen={};
   if(m==='wx')D.wx={event:'Winter Weather Advisory',area:TRIP.FAKE.wxArea,ends:new Date(NOW()+5*36e5).toISOString(),t:NOW()};
-  if(m==='cc')D.cc={at:NOW(),list:[TRIP.FAKE.cc]};
+  if(m==='cc'&&TRIP.FAKE.cc)D.cc={at:NOW(),list:[TRIP.FAKE.cc]};
   if(m==='snow')D.mock.snow=true;
-  if(m==='clear'){D.mock={};D.wx=LS.get('dash-wx',null);D.cc=LS.get('dash-cc',null);D.force=null}
+  if(m==='clear'){D.mock={};D.wx=LS.get('dash-wx',null);D.cc=TRIP.CC?LS.get('dash-cc',null):null;D.force=null}
   Object.keys(D.said).filter(k=>/w_|chain|wx|snow/.test(k)).forEach(k=>delete D.said[k]);dtick()});
  TP.querySelectorAll('[data-c]').forEach(b=>{b.onclick=()=>{const k=b.dataset.c;
   if(/^[kx]_/.test(k)&&b.dataset.arm!=='1'){b.dataset.arm='1';const t=b.textContent;b.textContent='Tap again: plays OUT LOUD';setTimeout(()=>{b.dataset.arm='';b.textContent=t},3500);return}
   b.dataset.arm='';AQ=[];try{AU.pause()}catch(_){}AB=false;play(['chime',k])}})}
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
-window.__T={D,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad};
-const APPV='v7.31 · Trip files, no visible change';
+window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
+const APPV='v7.32 · Las Vegas trip';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
@@ -1572,6 +1845,16 @@ renderRouteWx();fetchOM(true);applyTheme();drawBishop();dtick();setInterval(()=>
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude\.ai|claudeusercontent/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(_){}
 
 drawSpots();
+/* ---------- trip and leg picker (Trip tab). Changing either reloads the app with that trip's data and voice pack. ---------- */
+{const el=$('tpick'),on=v=>`aria-pressed="${v}"`,seg=(lab,items)=>`<div class="bchg"><b>${lab}</b><div class="seg" role="group" aria-label="${lab}">${items}</div></div>`;
+ let h=seg('Trip',`<button data-trip="auto" ${on(ACTIVE.tripPick==='auto')}>Auto</button>`+ACTIVE.order().map(t=>`<button data-trip="${t.id}" ${on(ACTIVE.tripPick===t.id)}>${esc(t.name)}</button>`).join(''));
+ if(TRIP_.legs.length>1)h+=seg('Leg',`<button data-leg="auto" ${on(ACTIVE.legPick==='auto')}>Auto</button>`+TRIP_.legs.map(l=>`<button data-leg="${l.id}" ${on(ACTIVE.legPick===l.id)}>${esc(l.label)}</button>`).join(''));
+ const mp=LS.get('dash-map','classic')==='terrain'?'terrain':'classic';
+ if(TRIP_.map)h+=seg('Road view',`<button data-map="classic" ${on(mp==='classic')}>Classic</button><button data-map="terrain" ${on(mp==='terrain')}>Terrain</button>`);
+ h+=`<p class="fine">Showing ${esc(TRIP_.name)}, ${esc(TRIP_.when)}${TRIP_.legs.length>1?' · '+esc(TRIP.label):''}. Auto picks by date.${TRIP_.map?' Terrain adds real mountains, water and roads under the road view (14 MB, saved on the phone the first time). Map data © OpenStreetMap contributors, OpenFreeMap, Mapterhorn.':''}</p>`;
+ el.innerHTML=h;
+ el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.trip)localStorage.setItem('dash-trip',JSON.stringify(b.dataset.trip));if(b.dataset.leg)localStorage.setItem('dash-leg-'+TRIP_.id,JSON.stringify(b.dataset.leg));if(b.dataset.map)localStorage.setItem('dash-map',JSON.stringify(b.dataset.map))}catch(_){}location.reload()});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||(D.sim&&D.sim.on))return;const n=ACTIVE.pick();if(n.trip!==TRIP_||n.leg!==TRIP)location.reload()})}
 /* ---------- tabs ---------- */
 const views=['drive','trip','map','spot','info'],VMAP={drive:['drive'],trip:['trip'],map:['map'],spot:['spot'],info:['nav','ready']};
 function route(){const h=location.hash.slice(1),v=views.includes(h)?h:'drive';
