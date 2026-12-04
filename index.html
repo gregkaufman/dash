@@ -712,7 +712,7 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
   </symbol>
 </defs></svg>
 
-<script>window.DASH_VOICEV={"reno":"ea830eed","shared":"94ae2edf","vegas":"2bedac65"};window.DASH_MAPV={"map-vegas-t.pmtiles":"699493ff","map-vegas-v.pmtiles":"a81f4ab4","maplibre-gl.js":"243f9a9b","pmtiles.js":"a3c9ccf9"}</script>
+<script>window.DASH_VOICEV={"reno":"ea830eed","shared":"94ae2edf","vegas":"2bedac65"};window.DASH_MAPV={"map-vegas-t.pmtiles":"699493ff","map-vegas-v.pmtiles":"a81f4ab4","maplibre-gl-csp-worker.js":"0ece51cb","maplibre-gl-csp.js":"d6e25751","pmtiles.js":"a3c9ccf9"}</script>
 <script src="voice-shared.js?v=94ae2edf"></script>
 <script>
 /* Trip 1 · Thanksgiving Road Trip 2026 · West LA to Reno (canceled; kept as the reference trip).
@@ -1644,18 +1644,27 @@ function tmMake(){const box=$('dview');let el=$('dmap');if(el)el.remove();el=doc
  const map=TM.map=new maplibregl.Map({container:el,style:tmStyle(),interactive:false,attributionControl:false,fadeDuration:0,center:[p0[1],p0[0]],zoom:8,pixelRatio:Math.min(window.devicePixelRatio||1,2),maxPitch:0});
  map.on('error',e=>{TM.lastErr=String(e&&e.error&&e.error.message||'').slice(0,80);console.warn('terrain map:',TM.lastErr)});
  const ok=()=>{if(done||TM.map!==map)return;done=true;TM.ready=true;TM.w=TM.h=null;box.classList.add('tm');tmSay('Terrain is on.','');try{dtick()}catch(_){}};
- map.once('load',ok);
+ map.once('load',ok);let frames=0,lost=false;map.on('render',()=>{frames++});
+ try{map.getCanvas().addEventListener('webglcontextlost',()=>{lost=true})}catch(_){}
  const iv=setInterval(()=>{if(done||TM.map!==map){clearInterval(iv);return}
   let drawn=false;try{drawn=map.isStyleLoaded()&&map.loaded()}catch(_){}
   if(drawn){clearInterval(iv);ok();return}
   const age=Date.now()-t0;
   if(age>8000&&!nudged){nudged=true;try{map.resize();map.triggerRepaint()}catch(_){}}
-  if(age>20000){clearInterval(iv);try{map.remove()}catch(_){}
+  if(age>20000){clearInterval(iv);let why='';try{why=[map.isStyleLoaded()?'style ok':'style not loaded',map.areTilesLoaded()?'tiles ok':'tiles not loaded',lost?'screen context lost':(map.painter&&map.painter.context&&map.painter.context.gl&&map.painter.context.gl.isContextLost()?'screen context lost':'screen context ok'),'frames '+frames].join(', ')}catch(_){}
+   try{map.remove()}catch(_){}
    if(TM.tries<2){tmSay('Terrain: the map didn’t draw. Trying once more…','drawing');tmMake()}
-   else{TM.failed=true;TM.map=null;const d=$('dmap');if(d)d.remove();tmSay('Terrain couldn’t draw the map'+(TM.lastErr?' ('+TM.lastErr+')':'')+'. Showing Classic.','')}}},500)}
+   else{TM.failed=true;TM.map=null;const d=$('dmap');if(d)d.remove();tmSay('Terrain couldn’t draw the map ('+why+(TM.lastErr?'; '+TM.lastErr:'')+'). Showing Classic.','')}}},500)}
 async function tmStart(){if(TM.started)return;TM.started=true;tmSay('Terrain: getting the map program…','getting files');
  try{const V=window.DASH_MAPV||{},q=k=>V[k]?'?v='+V[k]:'';
-  await tmWait(tmLoad('maplibre-gl.js'+q('maplibre-gl.js')),40000,'getting the map program');await tmWait(tmLoad('pmtiles.js'+q('pmtiles.js')),40000,'getting the map reader');
+  await tmWait(tmLoad('maplibre-gl-csp.js'+q('maplibre-gl-csp.js')),40000,'getting the map program');await tmWait(tmLoad('pmtiles.js'+q('pmtiles.js')),40000,'getting the map reader');
+  /* The map's background helper runs from a real saved file, not from a temporary in-memory address. iPhone web apps can lose
+     in-memory addresses right after a cold start, which left the map blank on reopening (Dec 3). Fetch it first so it is saved
+     for offline use, then check that a helper can start from it. */
+  {const wu='maplibre-gl-csp-worker.js'+q('maplibre-gl-csp-worker.js'),r=await tmWait(fetch(wu),40000,'getting the map helper');if(!r.ok)throw new Error('map helper answered '+r.status);await r.arrayBuffer();
+   maplibregl.setWorkerUrl(wu);
+   await new Promise((res,rej)=>{let w;try{w=new Worker(wu)}catch(e){rej(new Error('the map helper can’t start: '+e.message));return}
+    w.onerror=e=>{try{w.terminate()}catch(_){}rej(new Error('the map helper failed to start'+(e&&e.message?': '+e.message:'')))};setTimeout(()=>{try{w.terminate()}catch(_){}res()},700)})}
   const proto=new pmtiles.Protocol();
   for(const k of ['v','t']){const f=`map-${TRIP_.map}-${k}.pmtiles`;tmSay('Terrain: getting the map files (14 MB the first time)…','getting files');const buf=await tmFile(f,q(f));
    proto.add(new pmtiles.PMTiles({getKey:()=>k,getBytes:async(o,l)=>({data:buf.slice(o,o+l)})}))}
@@ -1861,7 +1870,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
-const APPV='v7.34 · terrain loads sturdier, softer relief';
+const APPV='v7.35 · terrain survives reopening';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();
