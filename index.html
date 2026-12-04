@@ -712,7 +712,7 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
   </symbol>
 </defs></svg>
 
-<script>window.DASH_VOICEV={"reno":"ea830eed","shared":"94ae2edf","vegas":"2bedac65"};window.DASH_MAPV={"map-vegas-t.pmtiles":"699493ff","map-vegas-v.pmtiles":"a81f4ab4","maplibre-gl-csp-worker.js":"0ece51cb","maplibre-gl-csp.js":"d6e25751","pmtiles.js":"a3c9ccf9"}</script>
+<script>window.DASH_VOICEV={"reno":"ea830eed","shared":"94ae2edf","vegas":"2bedac65"};window.DASH_MAPV={"map-vegas-t.pmtiles":"32aefb7a","map-vegas-v.pmtiles":"bd841ed2","maplibre-gl-csp-worker.js":"0ece51cb","maplibre-gl-csp.js":"d6e25751","pmtiles.js":"a3c9ccf9","tm-ping.js":"c6f61964"}</script>
 <script src="voice-shared.js?v=94ae2edf"></script>
 <script>
 /* Trip 1 · Thanksgiving Road Trip 2026 · West LA to Reno (canceled; kept as the reference trip).
@@ -1638,43 +1638,60 @@ function tmStyle(){const day=D.theme==='day';TM.day=day;
    {id:'rail',type:'line',source:'v','source-layer':'transportation',filter:tr(['rail']),paint:{'line-color':c.rail,'line-width':1.2,'line-dasharray':[4,3]}},
    {id:'rd',type:'line',source:'v','source-layer':'transportation',filter:tr(['trunk','primary','secondary']),minzoom:7.5,paint:{'line-color':c.rd,'line-width':1.3}},
    {id:'mw',type:'line',source:'v','source-layer':'transportation',filter:tr(['motorway']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.mw,'line-width':2.4}}]}}
-/* make the map, and don't trust a single event to say it worked: watch for the first drawn frame, nudge it, and rebuild it once if it stays blank */
+/* ---- Terrain on a cold start (Dec 3). On Greg's iPhone the map loaded its files and drew frames but never finished a tile after
+   the app was force-closed and reopened; after an in-app reload it worked every time. The cause isn't proven. So: (1) check the
+   two suspects separately and say what failed, (2) if no tile arrives within a few seconds, reload the app once, (3) if it still
+   fails, give up quickly and show Classic. The check results are kept across the reload so the status line can report them. */
+const TMK='dash-tm-reload',tmGet=k=>{try{return localStorage.getItem(k)}catch(_){return null}},tmSet=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(_){return false}};
+const tmRetried=()=>Date.now()-(+tmGet(TMK)||0)<90000;                       /* this page is the one automatic retry */
+const tmCanReload=()=>!tmRetried()&&performance.now()<90000&&document.visibilityState==='visible'&&!(D.sim&&D.sim.on);
+function tmReload(why){if(!tmCanReload()||!tmSet(TMK,String(Date.now())))return false;tmSet('dash-tm-diag',tmDiag()+'; '+why);
+ tmSay('Terrain: '+why+'. Restarting the app once…','restarting');setTimeout(()=>location.reload(),400);return true}
+const tmDiag=()=>`helper ${TM.t.helper}, unzip ${TM.t.unzip}, tile read ${TM.t.tile}`;
+TM.t={helper:'not checked',unzip:'not checked',tile:'not checked'};
+const tmCheck=(key,p)=>tmWait(p,4000,key).then(()=>{TM.t[key]='ok'},e=>{TM.t[key]=/took too long/.test(String(e&&e.message))?'NO ANSWER':'FAILED'});
+function tmFail(what){TM.failed=true;if(TM.map){try{TM.map.remove()}catch(_){}}TM.map=null;const d=$('dmap');if(d)d.remove();
+ tmSay('Terrain couldn’t start: '+what+' ('+tmDiag()+(tmRetried()?'; already restarted once':'')+'). Showing Classic.','')}
 function tmMake(){const box=$('dview');let el=$('dmap');if(el)el.remove();el=document.createElement('div');el.id='dmap';el.className='dmap';box.insertBefore(el,box.firstChild);
- const p0=DR_().pts[0],t0=Date.now();TM.tries++;let done=false,nudged=false;
+ const p0=DR_().pts[0],t0=Date.now();let done=false,nudged=false,frames=0,tiles=0,lost=false;
  const map=TM.map=new maplibregl.Map({container:el,style:tmStyle(),interactive:false,attributionControl:false,fadeDuration:0,center:[p0[1],p0[0]],zoom:8,pixelRatio:Math.min(window.devicePixelRatio||1,2),maxPitch:0});
  map.on('error',e=>{TM.lastErr=String(e&&e.error&&e.error.message||'').slice(0,80);console.warn('terrain map:',TM.lastErr)});
- const ok=()=>{if(done||TM.map!==map)return;done=true;TM.ready=true;TM.w=TM.h=null;box.classList.add('tm');tmSay('Terrain is on.','');try{dtick()}catch(_){}};
- map.once('load',ok);let frames=0,lost=false;map.on('render',()=>{frames++});
+ map.on('render',()=>{frames++});map.on('sourcedata',e=>{if(e&&e.tile)tiles++});
  try{map.getCanvas().addEventListener('webglcontextlost',()=>{lost=true})}catch(_){}
+ const ok=()=>{if(done||TM.map!==map)return;done=true;TM.ready=true;TM.w=TM.h=null;box.classList.add('tm');
+  const prev=tmRetried()?tmGet('dash-tm-diag'):null;tmSay('Terrain is on.'+(prev?' It needed one automatic restart ('+prev+').':''),'');try{dtick()}catch(_){}};
+ map.once('load',ok);
  const iv=setInterval(()=>{if(done||TM.map!==map){clearInterval(iv);return}
   let drawn=false;try{drawn=map.isStyleLoaded()&&map.loaded()}catch(_){}
-  if(drawn){clearInterval(iv);ok();return}
+  if(drawn||tiles>0){clearInterval(iv);ok();return}                          /* one finished tile is proof the map works */
   const age=Date.now()-t0;
-  if(age>8000&&!nudged){nudged=true;try{map.resize();map.triggerRepaint()}catch(_){}}
-  if(age>20000){clearInterval(iv);let why='';try{why=[map.isStyleLoaded()?'style ok':'style not loaded',map.areTilesLoaded()?'tiles ok':'tiles not loaded',lost?'screen context lost':(map.painter&&map.painter.context&&map.painter.context.gl&&map.painter.context.gl.isContextLost()?'screen context lost':'screen context ok'),'frames '+frames].join(', ')}catch(_){}
-   try{map.remove()}catch(_){}
-   if(TM.tries<2){tmSay('Terrain: the map didn’t draw. Trying once more…','drawing');tmMake()}
-   else{TM.failed=true;TM.map=null;const d=$('dmap');if(d)d.remove();tmSay('Terrain couldn’t draw the map ('+why+(TM.lastErr?'; '+TM.lastErr:'')+'). Showing Classic.','')}}},500)}
+  if(age>2500&&!nudged){nudged=true;try{map.resize();map.triggerRepaint()}catch(_){}}
+  if(age>6000){const state=`no map tile finished in ${Math.round(age/1000)} s, frames ${frames}${lost?', screen context lost':''}${TM.lastErr?', '+TM.lastErr:''}`;
+   if(tmReload(state)){clearInterval(iv);return}
+   if(age>(tmRetried()?8000:12000)){clearInterval(iv);tmFail(state)}}},500)}
 async function tmStart(){if(TM.started)return;TM.started=true;tmSay('Terrain: getting the map program…','getting files');
  try{const V=window.DASH_MAPV||{},q=k=>V[k]?'?v='+V[k]:'';
+  /* suspects, checked on their own: a background helper answering, and the browser's decompressor */
+  const checks=[tmCheck('helper',new Promise((res,rej)=>{const w=new Worker('tm-ping.js'+q('tm-ping.js'));w.onmessage=()=>{w.terminate();res()};w.onerror=()=>{rej(new Error('error'))};w.postMessage(1)})),
+   tmCheck('unzip',typeof DecompressionStream==='undefined'?Promise.reject(new Error('none')):new Response(new Response(new Uint8Array([31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 203, 207, 6, 0, 71, 221, 220, 121, 2, 0, 0, 0])).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then(b=>{if(b.byteLength!==2)throw new Error('bad')}))];
   await tmWait(tmLoad('maplibre-gl-csp.js'+q('maplibre-gl-csp.js')),40000,'getting the map program');await tmWait(tmLoad('pmtiles.js'+q('pmtiles.js')),40000,'getting the map reader');
-  /* The map's background helper runs from a real saved file, not from a temporary in-memory address. iPhone web apps can lose
-     in-memory addresses right after a cold start, which left the map blank on reopening (Dec 3). Fetch it first so it is saved
-     for offline use, then check that a helper can start from it. */
-  {const wu='maplibre-gl-csp-worker.js'+q('maplibre-gl-csp-worker.js'),r=await tmWait(fetch(wu),40000,'getting the map helper');if(!r.ok)throw new Error('map helper answered '+r.status);await r.arrayBuffer();
-   maplibregl.setWorkerUrl(wu);
-   await new Promise((res,rej)=>{let w;try{w=new Worker(wu)}catch(e){rej(new Error('the map helper can’t start: '+e.message));return}
-    w.onerror=e=>{try{w.terminate()}catch(_){}rej(new Error('the map helper failed to start'+(e&&e.message?': '+e.message:'')))};setTimeout(()=>{try{w.terminate()}catch(_){}res()},700)})}
-  const proto=new pmtiles.Protocol();
+  /* The map's background helper runs from a real saved file, not from a temporary in-memory address. Fetch it first so it is saved for offline use. */
+  {const wu='maplibre-gl-csp-worker.js'+q('maplibre-gl-csp-worker.js'),r=await tmWait(fetch(wu),40000,'getting the map helper');if(!r.ok)throw new Error('map helper answered '+r.status);await r.arrayBuffer();maplibregl.setWorkerUrl(wu)}
+  const proto=new pmtiles.Protocol(),pms={};
   for(const k of ['v','t']){const f=`map-${TRIP_.map}-${k}.pmtiles`;tmSay('Terrain: getting the map files (14 MB the first time)…','getting files');const buf=await tmFile(f,q(f));
-   proto.add(new pmtiles.PMTiles({getKey:()=>k,getBytes:async(o,l)=>({data:buf.slice(o,o+l)})}))}
+   pms[k]=new pmtiles.PMTiles({getKey:()=>k,getBytes:async(o,l)=>({data:buf.slice(o,o+l)})});proto.add(pms[k])}
   maplibregl.addProtocol('pmtiles',proto.tile);
+  checks.push(tmCheck('tile',pms.v.getZxy(6,10,25).then(r=>{if(!r||!r.data||!r.data.byteLength)throw new Error('empty')})));
+  await Promise.all(checks);
+  if(TM.t.helper!=='ok'){if(tmReload('the map helper gave no answer'))return;tmFail('the map helper gave no answer');return}
   /* the map can only start while the Drive screen is showing: a hidden screen has no size, and a map made at no size never draws.
      (Turning Terrain on happens on the Trip tab, so this is the usual case.) */
   const box=$('dview');
   while(!(box.clientWidth>50&&box.clientHeight>50)){tmSay('Terrain: map files are ready. It starts when the Drive screen opens.','waiting');await new Promise(r=>setTimeout(r,300))}
   tmSay('Terrain: drawing the map…','drawing');tmMake();
- }catch(e){TM.failed=true;tmSay('Terrain couldn’t load ('+String(e&&e.message||e).slice(0,90)+'). Showing Classic.','');console.warn('terrain map unavailable, using the classic view:',e&&e.message)}}
+ }catch(e){TM.failed=true;tmSay('Terrain couldn’t load ('+String(e&&e.message||e).slice(0,90)+'; '+tmDiag()+'). Showing Classic.','');console.warn('terrain map unavailable, using the classic view:',e&&e.message)}}
+/* after the one automatic restart, measure the screen again: an in-app reload has left the layout short before */
+if(tmRetried())for(const ms of [400,1500,4000])setTimeout(()=>{try{setTabH();window.dispatchEvent(new Event('resize'))}catch(_){}},ms);
 const tmTag=()=>TM.want&&!TM.ready?(TM.failed?' · no terrain':' · terrain: '+(TM.stage||'starting')+'…'):'';
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&TM.map)try{TM.map.resize();TM.map.triggerRepaint()}catch(_){}});
 /* put the map camera exactly under the road view's own projection: this point at this pixel, this many pixels per degree of longitude */
@@ -1870,7 +1887,7 @@ function buildTestPanel(){const J=jumpList();
 function drawSimBar(r,a,state){const el=$('tclock');if(!el)return;el.textContent=`${APPV} · ${hm(D.sim.t).join(' ')} · ${Math.round(a*r.scale)} mi · ${D.sim.x==='smart'?'Smart':D.sim.x==='smartp'?'Smart+':''} ${simX()}×`}
 
 window.__T={D,TM,R_,simStep,hm,planAlong,pointAlongR,ROUTES,project,DRW,drawRoad,TRIP,TRIP_,takeFix,dtick,END:()=>R_().sched[KL][0]};
-const APPV='v7.35 · terrain survives reopening';
+const APPV='v7.36 · terrain cold-start checks';
 if(LS.get('dash-ver','')!==APPV){if(LS.get('dash-ver',''))D.force={p:0.7,cls:'mile',html:'<small>App updated</small>You have the newest version ('+APPV+')',until:Date.now()+8000};LS.set('dash-ver',APPV)}
 function showVer(st){D.verSt=st;const el=$('appver');if(el)el.textContent=`Version ${APPV}`+(st==='ok'?' · up to date':st==='old'?' · update ready':st==='checking'?' · checking…':' · couldn’t check (no signal)')}
 async function checkVer(){if(D.sim&&D.sim.on)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const v=await r.json();

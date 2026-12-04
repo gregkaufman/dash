@@ -13,5 +13,5 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
   return (await c.match('./index.html'))||net}));return}
  e.respondWith(caches.open(C).then(async c=>{const hit=await c.match(e.request);if(hit)return hit;
   try{const r=await fetch(e.request);if(r&&r.ok){
-   const vm=u.pathname.match(/\/(voice-[\w-]+\.js|map-[\w-]+\.pmtiles|maplibre-gl[\w-]*\.js|pmtiles\.js)$/);if(vm){for(const k of await c.keys()){if(new URL(k.url).pathname.endsWith('/'+vm[1]))await c.delete(k)}}   /* keep one copy of each voice pack, map file and map library */
+   const vm=u.pathname.match(/\/(voice-[\w-]+\.js|map-[\w-]+\.pmtiles|maplibre-gl[\w-]*\.js|pmtiles\.js|tm-ping\.js)$/);if(vm){for(const k of await c.keys()){if(new URL(k.url).pathname.endsWith('/'+vm[1]))await c.delete(k)}}   /* keep one copy of each voice pack, map file and map library */
    c.put(e.request,r.clone())}return r}catch(_){const any=await c.match(e.request,{ignoreSearch:true});if(any)return any;throw _}}))});
